@@ -1,0 +1,65 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-night: #0b1530;
+  --color-dusk: #1a2a55;
+  --color-haze: #3b3360;
+  --color-ink: #f4efe6;
+  --color-ink-soft: #b9c0d6;
+  --color-dawn: #f6b25b;
+  --color-flame: #f2702f;
+  --color-tier-common: #cbd5e1;
+  --color-tier-familiar: #7dd3fc;
+  --color-tier-rare: #6ee7b7;
+  --color-tier-gem: #c4b5fd;
+  --color-tier-legend: #f2702f;
+  --color-tier-odd: #a8a29e;
+  --font-sans: var(--font-cairo), system-ui, sans-serif;
+
+  --animate-rise: rise 650ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  --animate-blaze: blaze 850ms ease-out both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes blaze {
+  0% {
+    opacity: 0;
+    transform: translateY(40px) scale(0.6) rotate(-8deg);
+    filter: drop-shadow(0 0 0 transparent);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.15) rotate(3deg);
+    filter: drop-shadow(0 0 24px var(--color-flame));
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0);
+    filter: drop-shadow(0 0 12px var(--color-flame));
+  }
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  min-height: 100dvh;
+  background: linear-gradient(
+    180deg,
+    var(--color-night) 0%,
+    var(--color-dusk) 65%,
+    var(--color-haze) 100%
+  );
+  background-attachment: fixed;
+  color: var(--color-ink);
+}

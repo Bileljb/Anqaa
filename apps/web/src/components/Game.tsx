@@ -1,0 +1,240 @@
+'use client';
+
+import { PROMPTS_PER_DAY, type FinishResponse } from '@anqa/shared';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
+import { fmt, ar } from '@/i18n/ar';
+import { api, ApiError } from '@/lib/api';
+import { Results } from './Results';
+import { TierReveal, type RevealResult } from './TierReveal';
+import { Timer } from './Timer';
+
+type Phase =
+  | { kind: 'loading' }
+  | { kind: 'error' }
+  | { kind: 'prompt'; n: number; text: string; deadlineMs: number; totalMs: number }
+  | { kind: 'reveal'; n: number; result: RevealResult }
+  | { kind: 'results'; data: FinishResponse };
+
+const MAX_INPUT = 64;
+const RETRY_DELAY_MS = 1200;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export function Game() {
+  const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
+  const [input, setInput] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ input: string; display: string } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const runId = useRef<string | null>(null);
+  const booted = useRef(false);
+
+  const fail = useCallback(() => setPhase({ kind: 'error' }), []);
+
+  const finish = useCallback(async () => {
+    setPhase({ kind: 'loading' });
+    setPhase({ kind: 'results', data: await api.finish(runId.current!) });
+  }, []);
+
+  const showPrompt = useCallback(async (n: number) => {
+    setPhase({ kind: 'loading' });
+    let res;
+    try {
+      res = await api.show(runId.current!, n);
+    } catch (e) {
+      // Our clock may run slightly ahead of the server's; give the previous deadline time to pass.
+      if (!(e instanceof ApiError && e.status === 409)) throw e;
+      await sleep(RETRY_DELAY_MS);
+      res = await api.show(runId.current!, n);
+    }
+    const clockOffset = Date.parse(res.serverNow) - Date.now();
+    const deadlineMs = Date.parse(res.deadline) - clockOffset;
+    setInput('');
+    setMessage(null);
+    setPending(null);
+    setPhase({
+      kind: 'prompt',
+      n,
+      text: res.text,
+      deadlineMs,
+      totalMs: Math.max(deadlineMs - Date.now(), 1),
+    });
+  }, []);
+
+  const boot = useCallback(async () => {
+    try {
+      setPhase({ kind: 'loading' });
+      const run = await api.start();
+      runId.current = run.runId;
+      if (run.finished || run.nextPosition === null) await finish();
+      else await showPrompt(run.nextPosition);
+    } catch {
+      fail();
+    }
+  }, [fail, finish, showPrompt]);
+
+  useEffect(() => {
+    if (booted.current) return;
+    booted.current = true;
+    void boot();
+  }, [boot]);
+
+  const next = useCallback(
+    async (fromN: number) => {
+      try {
+        if (fromN >= PROMPTS_PER_DAY) await finish();
+        else await showPrompt(fromN + 1);
+      } catch {
+        fail();
+      }
+    },
+    [fail, finish, showPrompt],
+  );
+
+  const onExpire = useCallback(() => {
+    // An in-flight answer decides the outcome; otherwise the prompt is lost.
+    if (submitting) return;
+    setPhase((p) => (p.kind === 'prompt' ? { kind: 'reveal', n: p.n, result: 'timeout' } : p));
+  }, [submitting]);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (phase.kind !== 'prompt' || submitting) return;
+    const { n, deadlineMs } = phase;
+    const confirmCorrection = pending !== null && pending.input === input;
+    setSubmitting(true);
+    try {
+      const res = await api.answer(runId.current!, { n, input, confirmCorrection });
+      const expired = Date.now() >= deadlineMs;
+      switch (res.status) {
+        case 'accepted':
+          setPhase({
+            kind: 'reveal',
+            n,
+            result: { tier: res.tier, display: res.display, points: res.points },
+          });
+          break;
+        case 'timeout':
+          setPhase({ kind: 'reveal', n, result: 'timeout' });
+          break;
+        case 'correction':
+          if (expired) setPhase({ kind: 'reveal', n, result: 'timeout' });
+          setPending({ input, display: res.correction.display });
+          setMessage(fmt(ar.play.correction, { display: res.correction.display }));
+          break;
+        case 'invalid':
+          if (expired) setPhase({ kind: 'reveal', n, result: 'timeout' });
+          setPending(null);
+          setMessage(ar.invalid[res.reason]);
+          break;
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) void boot();
+      else if (Date.now() >= deadlineMs) setPhase({ kind: 'reveal', n, result: 'timeout' });
+      else setMessage(ar.play.error);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    // Enter while an IME is composing confirms the composition; it must not submit (§9).
+    if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault();
+  }
+
+  if (phase.kind === 'loading') {
+    return <p className="m-auto text-ink-soft">{ar.play.loading}</p>;
+  }
+
+  if (phase.kind === 'error') {
+    return (
+      <div className="m-auto flex flex-col items-center gap-4 text-center">
+        <p>{ar.play.error}</p>
+        <button
+          type="button"
+          onClick={() => void boot()}
+          className="rounded-xl bg-white/10 px-5 py-3 font-bold"
+        >
+          {ar.play.retry}
+        </button>
+      </div>
+    );
+  }
+
+  if (phase.kind === 'results') return <Results data={phase.data} />;
+
+  if (phase.kind === 'reveal') {
+    return (
+      <TierReveal
+        key={phase.n}
+        result={phase.result}
+        isLast={phase.n >= PROMPTS_PER_DAY}
+        onNext={() => void next(phase.n)}
+      />
+    );
+  }
+
+  return (
+    <div className="flex flex-1 flex-col gap-8">
+      <header className="flex items-center justify-between gap-4">
+        <div className="flex flex-col gap-2">
+          <p className="text-sm text-ink-soft">
+            {fmt(ar.play.promptOf, { n: phase.n, total: PROMPTS_PER_DAY })}
+          </p>
+          <ol className="flex gap-1.5" aria-hidden>
+            {Array.from({ length: PROMPTS_PER_DAY }, (_, i) => (
+              <li
+                key={i}
+                className={`h-1.5 w-6 rounded-full ${i < phase.n - 1 ? 'bg-dawn' : i === phase.n - 1 ? 'bg-ink' : 'bg-white/15'}`}
+              />
+            ))}
+          </ol>
+        </div>
+        <Timer deadlineMs={phase.deadlineMs} totalMs={phase.totalMs} onExpire={onExpire} />
+      </header>
+
+      <h1 className="text-3xl leading-relaxed font-extrabold">{phase.text}</h1>
+
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <input
+          // Remount per prompt so autofocus applies each time.
+          key={phase.n}
+          autoFocus
+          dir="auto"
+          enterKeyHint="send"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          maxLength={MAX_INPUT}
+          value={input}
+          onChange={(e) => {
+            setInput(e.target.value);
+            if (message && !pending) setMessage(null);
+          }}
+          onKeyDown={onKeyDown}
+          placeholder={ar.play.placeholder}
+          aria-label={ar.play.placeholder}
+          aria-describedby="answer-message"
+          className="w-full rounded-2xl border-2 border-white/15 bg-white/5 px-5 py-4 text-xl outline-none placeholder:text-ink-soft/60 focus:border-dawn"
+        />
+        <p id="answer-message" aria-live="polite" className="min-h-6 text-dawn">
+          {message}
+        </p>
+        <button
+          type="submit"
+          disabled={submitting}
+          className="w-full rounded-2xl bg-flame px-6 py-4 text-xl font-bold text-night transition hover:bg-dawn disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-dawn"
+        >
+          {ar.play.submit}
+        </button>
+      </form>
+    </div>
+  );
+}
