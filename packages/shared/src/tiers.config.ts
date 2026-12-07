@@ -1,0 +1,56 @@
+/**
+ * Tunable game constants (PROJECT_SPEC §3.2, §3.4, §8.5).
+ * Tier ids are stable in code; display names live in the web app's i18n files.
+ */
+
+export const TIER_IDS = ['common', 'familiar', 'rare', 'gem', 'legend', 'odd'] as const;
+export type TierId = (typeof TIER_IDS)[number];
+
+export const TIER_POINTS: Readonly<Record<TierId, number>> = {
+  common: 10,
+  familiar: 30,
+  rare: 60,
+  gem: 85,
+  legend: 100,
+  odd: 15,
+};
+
+/** Lower bound (inclusive) of the blended share for each share-based tier. Below `gem` is `legend`. */
+export const SHARE_THRESHOLDS = {
+  common: 0.04,
+  familiar: 0.01,
+  rare: 0.0025,
+  gem: 0.0003,
+} as const;
+
+/** An UNCERTAIN answer seen at most this many times scores as `odd`. */
+export const ODD_MAX_COUNT = 2;
+
+/** priorShare used for answers the cold-start prior did not predict. */
+export const UNSEEN_PRIOR_SHARE = 0.00001;
+
+export const PROMPTS_PER_DAY = 7;
+export const MAX_SCORE = PROMPTS_PER_DAY * TIER_POINTS.legend;
+
+/** Final-score bands, ascending by minimum score. Band ids reuse tier ids for naming. */
+export type BandId = Exclude<TierId, 'odd'>;
+export const SCORE_BANDS: ReadonlyArray<{ id: BandId; min: number }> = [
+  { id: 'common', min: 0 },
+  { id: 'familiar', min: 151 },
+  { id: 'rare', min: 251 },
+  { id: 'gem', min: 351 },
+  { id: 'legend', min: 450 },
+];
+
+export const TIER_EMOJI: Readonly<Record<TierId, string>> = {
+  common: '🕊️',
+  familiar: '🐦',
+  rare: '🦅',
+  gem: '🦚',
+  legend: '🔥',
+  odd: '🪶',
+};
+/** Emoji used in the share string for a prompt that timed out. */
+export const TIMEOUT_EMOJI = '⬛';
+
+export const HISTOGRAM_BINS = 20;
