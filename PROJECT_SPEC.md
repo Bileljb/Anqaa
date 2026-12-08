@@ -73,7 +73,7 @@ Source: played daily dive #145 in a browser, inspected network calls and page te
 - **7 prompts**, shown one at a time. Timer per prompt: `PROMPT_SECONDS` (default **30**; Arabic mobile typing is slower than English; tune with data; Krillion uses 25).
 - One run per player per daily set. Replays are only possible in Archive/Unlimited and never affect the daily distribution.
 - The timer is **server-authoritative** (see §8.7). A late answer scores 0 and is recorded as `timeout`.
-- Empty/invalid answers do not cost the player a prompt unless the timer expires; the UI says "try again" (invalid) or "did you mean …?" (correction).
+- Empty/invalid/unknown answers do not cost the player a prompt unless the timer expires; the UI says "try again" (invalid), «❔ غير معروف» (an answer the game cannot confirm, §8.3.1) or "did you mean …?" (correction). Only confirmed (`VALID`) answers score; a prompt with no accepted answer when the timer ends scores 0 (`timeout`).
 
 ### 3.2 Scoring
 Each accepted answer gets a **tier** (from its share among all valid answers to that prompt, see §8.5) and **points**:
@@ -85,9 +85,8 @@ Each accepted answer gets a **tier** (from its share among all valid answers to 
 | `rare` | صقر | Falcon | 60 | Genuinely uncommon |
 | `gem` | نسر | Eagle | 85 | Very uncommon |
 | `legend` | عنقاء | Anqa | 100 | Almost nobody thought of it, and it is valid |
-| `odd` | شارد | Stray | 15 | Unverified / unusual / possibly off-topic: low points so weird typing is not rewarded |
 
-Tier **ids** stay stable in code (`common`…`odd`); the bird names are display names in i18n so the theme can change without touching logic.
+Tier **ids** stay stable in code (`common`…`legend`); the bird names are display names in i18n so the theme can change without touching logic.
 
 Final-score bands (max 700): `0–150` Dove, `151–250` Sparrow, `251–350` Falcon, `351–449` Eagle, `450+` Anqa. Names/thresholds live in `packages/shared/src/tiers.config.ts` and are tunable without code changes elsewhere.
 
@@ -101,7 +100,7 @@ Score, band name, bell curve with "you" marker, "better than X% of today's playe
 
 🦅🕊️🦅🦅🐦🦅🐦
 ```
-One emoji per prompt coded by tier (config): `common` 🕊️, `familiar` 🐦, `rare` 🦅, `gem` 🦚, `legend` 🔥, `odd` 🪶. Add LRM/RLM marks so WhatsApp/Telegram render RTL correctly. Buttons: **WhatsApp first** (`https://wa.me/?text=`), Telegram, X, native Web Share API, Copy. Link has Open Graph image (static in V1, dynamic per score in V2).
+One emoji per prompt coded by tier (config): `common` 🕊️, `familiar` 🐦, `rare` 🦅, `gem` 🦚, `legend` 🔥, timeout ⬛. Add LRM/RLM marks so WhatsApp/Telegram render RTL correctly. Buttons: **WhatsApp first** (`https://wa.me/?text=`), Telegram, X, native Web Share API, Copy. Link has Open Graph image (static in V1, dynamic per score in V2).
 
 ### 3.5 Daily boundary
 Day boundary = **local midnight in `Asia/Riyadh`** (UTC+3, no DST), i.e. 21:00 UTC. Configurable via `DAY_TZ`. (DECISION: revisit after seeing real traffic by country.) Use the date string `YYYY-MM-DD` in `DAY_TZ` as the daily set key and a monotonically increasing `dayNumber`.
@@ -192,13 +191,13 @@ model DailySetPrompt {
 }
 
 // Per-prompt answers: the reference list (CLOSED_LIST) and every accepted answer.
-// Holds VALID and UNCERTAIN verdicts; INVALID verdicts live in RejectedAnswer (§8.3.1).
+// VALID answers only; INVALID and UNCERTAIN verdicts live in RejectedAnswer (§8.3.1).
 model CanonicalAnswer {
   id         String   @id @default(cuid())
   promptId   String
   display    String                        // shown to players (nice form)
   matchKey   String                        // normalized key (see §8.1)
-  validity   Validity @default(UNCERTAIN)  // VALID or UNCERTAIN only
+  validity   Validity @default(VALID)      // VALID only (kept for audit/demotion)
   source     AnswerSource                  // who set `validity`
   checkedAt  DateTime?                     // when `validity` was last decided (LLM cache age)
   priorShare Float?                        // LLM-estimated share, for cold start
@@ -322,14 +321,14 @@ Latin-script answers (brands like Samsung/سامسونج) are accepted: merge cr
 2. Alias lookup (prompt-specific, then global) → canonical.
 3. **Fuzzy**: follow the strict fuzzy rules in §8.3.1 (the single source of truth for distances, length limits and ambiguity). When they yield a candidate and `confirmCorrection` is not set → return `{accepted:false, correction}`; the client shows "هل تقصد X؟ اضغط Enter للتأكيد أو عدّل". The timer keeps running.
 4. **Semantic** (V2): embedding cosine ≥ τ (start 0.88, tune) against existing canonicals of the same prompt → propose alias for admin review; auto-merge only above a high threshold (0.95).
-5. Otherwise create a new `CanonicalAnswer` (validity `UNCERTAIN`) and enqueue a validity check.
+5. Otherwise resolve validity (§8.3.1). Only a `VALID` verdict creates a `CanonicalAnswer`; anything else is rejected and logged in `RejectedAnswer`.
 6. If `letterRule` exists, require the first letter of the key to match (after folding).
 
 ### 8.3 Validity check (is this a valid answer for the prompt?)
 - Sources, resolution order, fuzzy rules and the review queue are defined in §8.3.1; this section covers the LLM validator only.
-- Cache per `(promptId, matchKey)`: `VALID`/`UNCERTAIN` verdicts on `CanonicalAnswer` (`validity`, `source`, `checkedAt`), `INVALID` verdicts on `RejectedAnswer` (§6). On a cache miss call a small LLM with a strict JSON schema: `{verdict: "VALID"|"INVALID"|"UNCERTAIN", canonical?: string, reason?: string}`, where `canonical` is the display form the model maps the answer to, if any.
-- Sync with a 1.5 s timeout for the first-ever sighting; otherwise treat as `UNCERTAIN` and resolve async.
-- `INVALID` → rejected before scoring: respond "غير صالح، حاول مرة أخرى" (no penalty, timer continues). `UNCERTAIN` → tier `odd` (15). Only `VALID` reaches the share-based tiers (§8.5).
+- Cache per `(promptId, matchKey)`: `VALID` verdicts on `CanonicalAnswer` (`validity`, `source`, `checkedAt`), `INVALID`/`UNCERTAIN` verdicts on `RejectedAnswer` (§6). On a cache miss call a small LLM with a strict JSON schema: `{verdict: "VALID"|"INVALID"|"UNCERTAIN", canonical?: string, reason?: string}`, where `canonical` is the display form the model maps the answer to, if any.
+- Sync with a 1.5 s timeout for the first-ever sighting; otherwise treat as `UNCERTAIN` (rejected for now) and resolve async, so a later player can get the `VALID` verdict.
+- `INVALID` → rejected: respond "غير صالح، حاول مرة أخرى". `UNCERTAIN` → rejected: respond «❔ غير معروف: لم نتعرّف على هذا الجواب، جرّب غيره.» Both cost no points and the timer continues. Only `VALID` is accepted and scored (§8.5).
 - Cost control: global daily budget cap, per-IP/per-player rate limit, fall back to `UNCERTAIN` when the API is down or over budget, log all LLM decisions for audit.
 - `CLOSED_LIST` and `ENTITY` prompts check their reference source before the LLM (§8.3.1).
 
@@ -346,12 +345,12 @@ Latin-script answers (brands like Samsung/سامسونج) are accepted: merge cr
 
 **Resolution order** for each submitted answer, after §8.1 normalization:
 1. Exact match against the prompt's `VALID` `CanonicalAnswer` rows or `AnswerAlias` → `VALID` with a canonical id.
-2. Cached verdict lookup on `(promptId, matchKey)`: an `UNCERTAIN` `CanonicalAnswer` (scores `odd`) or a `RejectedAnswer` with verdict `INVALID` (rejected).
+2. Cached verdict lookup on `(promptId, matchKey)` in `RejectedAnswer` (`INVALID` or `UNCERTAIN` → rejected).
 3. Fuzzy match, using the strict rules below.
-4. Cache miss: call the LLM validator (§8.3), only if the daily budget cap allows. It returns `VALID`, `INVALID` or `UNCERTAIN` as structured JSON; the verdict is cached (`VALID`/`UNCERTAIN` → `CanonicalAnswer` with `source` `LLM` and `checkedAt`; `INVALID` → `RejectedAnswer`).
-5. Budget exhausted or LLM failure → `UNCERTAIN`, which scores as `odd` per §8.5.
+4. Cache miss: call the LLM validator (§8.3), only if the daily budget cap allows. It returns `VALID`, `INVALID` or `UNCERTAIN` as structured JSON; the verdict is cached (`VALID` → `CanonicalAnswer` with `source` `LLM` and `checkedAt`; `INVALID`/`UNCERTAIN` → `RejectedAnswer`).
+5. Budget exhausted or LLM failure → `UNCERTAIN`, which is rejected as unknown.
 
-Outcome: `INVALID` is rejected before scoring (the player may try again); any other non-`VALID` verdict scores `odd` (15); only `VALID` reaches the share thresholds (§8.5).
+Outcome: anything the game cannot confirm as `VALID` is rejected, even if it is a real word or name: `INVALID` → «غير صالح», `UNCERTAIN` → «❔ غير معروف». No points are given or lost and the player may try again until the timer ends (then `timeout`, 0). Only `VALID` answers are accepted and scored by share (§8.5).
 
 Never block the player's request on a slow LLM call: use a timeout and fall back to `UNCERTAIN`.
 
@@ -382,9 +381,8 @@ share = (count(answer) + PRIOR_WEIGHT * priorShare(answer)) / (total + PRIOR_WEI
 | `rare` | 0.25% ≤ share < 1% |
 | `gem` | 0.03% ≤ share < 0.25% and validity `VALID` |
 | `legend` | share < 0.03% and validity `VALID` |
-| `odd` | any validity other than `VALID` (15 points), regardless of count or share |
 
-Only `VALID` answers reach the share thresholds above. `INVALID` answers are rejected before scoring (§8.3) and never get a tier; every other non-`VALID` answer (`UNCERTAIN`) is `odd`, however many players give it.
+Only `VALID` answers are accepted and scored. `INVALID` and `UNCERTAIN` answers are rejected before scoring (§8.3.1) and never get a tier, however many players give them. A prompt with no accepted answer scores 0 (`timeout`).
 
 Scoring is **live** (against current counts). Archive/Unlimited plays are scored against the *final frozen* daily distribution and never change it.
 
@@ -524,10 +522,10 @@ Phases are ordered by dependency. This file deliberately contains **no time or h
 | V1.8 | Analytics events, privacy page, cookie/consent notice, Sentry |
 | V1.9 | AdSense eligibility prep: About, Contact, Terms pages, original how-to-play content, `ads.txt` placeholder (no ads yet) |
 | V1.10 | SEO foundations (§19): server-rendered/static pages for Home, How to play, About, Contact, Privacy, Terms; `lang`/`dir`, unique titles and descriptions, canonical URLs, Open Graph, `robots.txt`, `sitemap.xml`, Search Console verification |
-| V1.11 | **Validity pipeline** (§8.3, §8.3.1): `Prompt.validitySource`/`entityQuery`, `CanonicalAnswer.source`/`checkedAt` and the `RejectedAnswer` table (§6); resolution order; strict fuzzy rules; Wikidata import script for `CLOSED_LIST`; LLM validator with verdict cache, daily budget cap, timeout and `UNCERTAIN` fallback; not-`VALID` → `odd` scoring (§8.5); admin review queue |
+| V1.11 | **Validity pipeline** (§8.3, §8.3.1): `Prompt.validitySource`/`entityQuery`, `CanonicalAnswer.source`/`checkedAt` and the `RejectedAnswer` table (§6); resolution order; strict fuzzy rules; Wikidata import script for `CLOSED_LIST`; LLM validator with verdict cache, daily budget cap, timeout and `UNCERTAIN` fallback; non-`VALID` answers rejected as unknown (§8.3.1, §8.5); admin review queue |
 | V1.C | **Content**: 60 reviewed prompts + priors + seed aliases |
 
-**Acceptance:** 14 days of sets scheduled ahead; two concurrent test runs behave correctly; an `answer` replayed after the deadline is rejected; the share string renders correctly in WhatsApp (RTL); load test of 100 req/s on `/today` and 50 req/s on `/answer` passes; privacy page live; indexable pages return full HTML without running JavaScript; Lighthouse SEO score ≥ 90; sitemap submitted in Search Console; for each of 3 test prompts, a real answer is `VALID`, a made-up word is `INVALID` or `UNCERTAIN` (never above `odd`), and a typo within the fuzzy limits asks for confirmation (V1.11).
+**Acceptance:** 14 days of sets scheduled ahead; two concurrent test runs behave correctly; an `answer` replayed after the deadline is rejected; the share string renders correctly in WhatsApp (RTL); load test of 100 req/s on `/today` and 50 req/s on `/answer` passes; privacy page live; indexable pages return full HTML without running JavaScript; Lighthouse SEO score ≥ 90; sitemap submitted in Search Console; for each of 3 test prompts, a real answer is `VALID`, a made-up word is rejected (`INVALID` or `UNCERTAIN`, never scored), and a typo within the fuzzy limits asks for confirmation (V1.11).
 **Gate to V2 (initial targets, not benchmarks):** ≥ 200 daily completions on 7 consecutive days, completion rate ≥ 70% of starts, share-click rate ≥ 10% of completions, D1 retention ≥ 25%. If missed: fix the loop (prompt quality, timer, result screen) before adding features.
 
 ### Phase V2 — Growth and ads
@@ -607,19 +605,19 @@ Add a regression file of real tricky inputs collected from playtests; every prod
 | Case | Prompt (source) | Input | Expected |
 |---|---|---|---|
 | Real celebrity | اذكر لاعب كرة قدم عربيًا (`ENTITY`) | محمد صلاح | `VALID` |
-| First name, not a celebrity | اذكر مشهورًا يبدأ اسمه بحرف السين (`ENTITY`) | سامي | not `VALID` (a given-name item is not Q5): `INVALID` (rejected) or `UNCERTAIN` (`odd`), never above `odd` |
+| First name, not a celebrity | اذكر مشهورًا يبدأ اسمه بحرف السين (`ENTITY`) | سامي | rejected (a given-name item is not Q5): `INVALID` or `UNCERTAIN`, no score |
 | Misspelled valid answer | اذكر مدينة عربية (`CLOSED_LIST`) | الاسكندريا | confirm step: «هل تقصد الإسكندرية؟» (key length 8, distance 1) |
-| 3-letter near-miss | اذكر مدينة عربية (`CLOSED_LIST`) | صوز | no auto-correct to صور (length ≤ 3); `INVALID` (rejected) or `UNCERTAIN` (`odd`) |
-| Ambiguous fuzzy match | اذكر مدينة عربية (`CLOSED_LIST`) | طنجا | no correction offered (distance 1 from both طنجة and طنطا); resolution continues to the LLM step: `INVALID` (rejected) or `UNCERTAIN` (`odd`) |
-| LLM timeout | اذكر شيئًا يأتي في زوجين (`OPEN`) | أقراط (unseen; validator mocked to time out) | `UNCERTAIN` → `odd` (15); request not blocked |
-| Regional spelling | اذكر أكلة شعبية (`CLOSED_LIST`, list has فلافل only) | طعمية (LLM unavailable) | `UNCERTAIN` → `odd` (15); `RejectedAnswer` row created/incremented for the review queue |
-| Repeated unverified answer | اذكر أكلة شعبية (`CLOSED_LIST`) | the same `UNCERTAIN` answer from 50 players | every one scores `odd` (15); never a share tier |
+| 3-letter near-miss | اذكر مدينة عربية (`CLOSED_LIST`) | صوز | no auto-correct to صور (length ≤ 3); rejected (`INVALID` or `UNCERTAIN`) |
+| Ambiguous fuzzy match | اذكر مدينة عربية (`CLOSED_LIST`) | طنجا | no correction offered (distance 1 from both طنجة and طنطا); resolution continues to the LLM step: rejected unless `VALID` |
+| LLM timeout | اذكر شيئًا يأتي في زوجين (`OPEN`) | أقراط (unseen; validator mocked to time out) | `UNCERTAIN` → rejected as unknown (no score, may retry); request not blocked |
+| Regional spelling | اذكر أكلة شعبية (`CLOSED_LIST`, list has فلافل only) | طعمية (LLM unavailable) | `UNCERTAIN` → rejected as unknown; `RejectedAnswer` row created/incremented for the review queue |
+| Repeated unverified answer | اذكر أكلة شعبية (`CLOSED_LIST`) | the same `UNCERTAIN` answer from 50 players | rejected every time; never scored |
 
 ---
 
 ## 16. Metrics
 
-Track from V1: starts, completions, completion rate, average score and distribution shape, per-prompt drop-off, share clicks by channel, D1/D7/D30 retention, streak distribution, `odd` rate, correction-confirm rate, LLM cost per 1,000 answers, p95 latency, country mix, ad RPM by country (V2+).
+Track from V1: starts, completions, completion rate, average score and distribution shape, per-prompt drop-off, share clicks by channel, D1/D7/D30 retention, streak distribution, unknown-answer (`UNCERTAIN`) rejection rate, correction-confirm rate, LLM cost per 1,000 answers, p95 latency, country mix, ad RPM by country (V2+).
 Initial targets in §14 are sanity-check guesses, not industry benchmarks: replace them with your own baselines once you have real data.
 
 ---
