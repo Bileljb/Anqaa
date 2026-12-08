@@ -5,6 +5,8 @@ import { verifyReceipt } from '../lib/receipt';
 import { GameError, GameService } from './game';
 import { MemoryCounters } from './counters';
 import { dayFromSeeds, MemoryStore } from './memory-store';
+import { RejectLog, type RejectCount } from './reject-log';
+import type { DayContent } from './store';
 
 const T0 = Date.parse('2026-12-07T12:00:00Z');
 const P1 = 'player-one-aaaa';
@@ -15,12 +17,27 @@ checkConfig(config, {});
 let now = T0;
 let game: GameService;
 let counters: MemoryCounters;
+let rejects: RejectLog;
+let days: Map<string, DayContent>;
+const sink = {
+  saved: [] as RejectCount[],
+  async saveRejects(rows: RejectCount[]) {
+    sink.saved.push(...rows);
+  },
+};
 
 beforeEach(() => {
   now = T0;
-  const store = new MemoryStore((date) => dayFromSeeds(date, config.epochDay, V0_PROMPTS));
+  sink.saved = [];
+  days = new Map();
+  // Same object per date, so tests can edit the day (e.g. mark a key INVALID).
+  const store = new MemoryStore((date) => {
+    if (!days.has(date)) days.set(date, dayFromSeeds(date, config.epochDay, V0_PROMPTS));
+    return days.get(date)!;
+  });
   counters = new MemoryCounters();
-  game = new GameService(config, store, counters, () => now);
+  rejects = new RejectLog(sink);
+  game = new GameService(config, { store, counters, rejects }, () => now);
 });
 
 /** Shows prompt `n`, then lets a human-like second pass (§8.7 refuses answers under 400 ms). */
@@ -64,7 +81,11 @@ describe('today', () => {
   });
 
   it('answers 503 when no set is scheduled', async () => {
-    game = new GameService(config, new MemoryStore(() => null), new MemoryCounters(), () => now);
+    game = new GameService(
+      config,
+      { store: new MemoryStore(() => null), counters: new MemoryCounters() },
+      () => now,
+    );
     await expectError(game.today(), 503);
     await expectError(game.startRun(P1), 503);
   });
@@ -278,6 +299,50 @@ describe('validity (§8.3.1: only VALID answers score; anything else is rejected
       status: 'accepted',
       display: 'إل جي',
     });
+  });
+});
+
+describe('V1 acceptance: validity on 3 prompts (§14 V1.11)', () => {
+  it.each([
+    [1, 'دبي', 'قزبلونة', 'بيروط', 'بيروت'],
+    [2, 'كشري', 'فلجتارو', 'شاورمي', 'شاورما'],
+    [5, 'قهوة', 'زقنبوط', 'كابيتشينو', 'كابتشينو'],
+  ] as const)(
+    'prompt %i: real answer scores, made-up word is rejected, typo asks to confirm',
+    async (n, real, madeUp, typo, corrected) => {
+      const { runId } = await game.startRun(P1);
+      await advanceTo(runId, P1, n);
+      expect(await game.answer(runId, P1, { n, input: madeUp })).toEqual({
+        status: 'invalid',
+        reason: 'unknown_answer',
+      });
+      expect(await game.answer(runId, P1, { n, input: typo })).toEqual({
+        status: 'correction',
+        correction: { display: corrected },
+      });
+      expect(await game.answer(runId, P1, { n, input: real })).toMatchObject({
+        status: 'accepted',
+      });
+    },
+  );
+});
+
+describe('review queue and cached verdicts (§8.3.1)', () => {
+  it('logs unknown answers by normalized key, never raw input', async () => {
+    await answerFirst(P1, 'شَفْشاون');
+    await answerFirst(P2, 'شفشاون');
+    await answerFirst('player-three-cc', 'دبي');
+    await rejects.flush();
+    expect(sink.saved).toEqual([{ promptId: 'arab-city', key: 'شفشاون', count: 2 }]);
+  });
+
+  it('answers an admin-INVALID key with «غير صالح», before any typo correction', async () => {
+    await game.today();
+    // One edit from بيروت: would otherwise be offered as a correction.
+    days.get('2026-12-07')!.prompts[0]!.invalid.add('بيروط');
+    expect(await answerFirst(P1, 'بيروط')).toEqual({ status: 'invalid', reason: 'invalid_answer' });
+    await rejects.flush();
+    expect(sink.saved).toEqual([{ promptId: 'arab-city', key: 'بيروط', count: 1 }]);
   });
 });
 

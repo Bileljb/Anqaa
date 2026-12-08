@@ -153,7 +153,7 @@ Environment variables (`.env.example`): `DATABASE_URL`, `REDIS_URL`, `RECEIPT_SE
 enum PromptStatus { DRAFT APPROVED SCHEDULED USED RETIRED }
 enum Validity { VALID INVALID UNCERTAIN }
 enum ValiditySource { CLOSED_LIST ENTITY OPEN }   // see §8.3.1
-enum AnswerSource { SEED WIKIDATA LLM ADMIN }      // who set a validity verdict
+enum AnswerSource { SEED WIKIDATA LLM ADMIN SYSTEM } // who set a validity verdict; SYSTEM = no source confirmed it (rules defaulted to UNCERTAIN; owner decision 2026-12-08)
 enum RunMode { DAILY ARCHIVE UNLIMITED PACK PARTY }
 
 model Prompt {

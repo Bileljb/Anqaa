@@ -29,8 +29,9 @@ export function maxTypoDistance(key: string): number {
 }
 
 /**
- * Closest candidate within the allowed distance (exact matches excluded), or undefined.
- * Ties go to the candidate listed first, so callers should pass candidates most-popular first.
+ * The one candidate within the allowed distance (exact matches excluded), or undefined.
+ * Strict rules (§8.3.1): no correction for keys under 4 letters, and none when two or more
+ * candidates are within reach (ambiguous), so a made-up word cannot be steered into an answer.
  */
 export function findCorrection<T extends { key: string }>(
   key: string,
@@ -38,15 +39,12 @@ export function findCorrection<T extends { key: string }>(
 ): T | undefined {
   const limit = maxTypoDistance(key);
   if (limit === 0) return undefined;
-  let best: T | undefined;
-  let bestDistance = limit + 1;
+  let found: T | undefined;
   for (const c of candidates) {
     if (c.key === key || maxTypoDistance(c.key) === 0) continue;
-    const d = levenshtein(key, c.key, limit);
-    if (d < bestDistance) {
-      best = c;
-      bestDistance = d;
-    }
+    if (levenshtein(key, c.key, limit) > limit) continue;
+    if (found) return undefined;
+    found = c;
   }
-  return best;
+  return found;
 }

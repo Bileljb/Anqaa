@@ -12,7 +12,8 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "admin": "tsx src/cli/admin.ts",
-    "priors": "tsx src/cli/generate-prior.ts"
+    "priors": "tsx src/cli/generate-prior.ts",
+    "wikidata": "tsx src/cli/wikidata.ts"
   },
   "dependencies": {
     "@anqa/content": "workspace:*",

@@ -10,6 +10,8 @@ import { checkConfig, loadConfig } from '../config';
 import { loadEnvFiles } from '../env';
 import { MemoryCounters } from '../services/counters';
 import { GameError, GameService } from '../services/game';
+import { RejectLog } from '../services/reject-log';
+import { reviewAccept, reviewAlias, reviewList, reviewReject } from './admin';
 import { createDb, type Db } from './client';
 import { PrismaStore } from './prisma-store';
 import { upsertSeedPrompt } from './prompts';
@@ -32,6 +34,7 @@ describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, ()
   let game: GameService;
   let store: PrismaStore;
   const counters = new MemoryCounters();
+  let rejects: RejectLog;
   let dailySetId = '';
   const promptIds: string[] = [];
   const player = (n: number) => `it-${tag}-player-${n}`;
@@ -55,7 +58,8 @@ describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, ()
     });
     dailySetId = set.id;
     store = new PrismaStore(db);
-    game = new GameService(config, store, counters, () => now);
+    rejects = new RejectLog(store);
+    game = new GameService(config, { store, counters, rejects }, () => now);
   }, HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
@@ -66,6 +70,7 @@ describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, ()
     await db.run.deleteMany({ where: { id: { in: runIds } } });
     await db.player.deleteMany({ where: { id: { startsWith: `it-${tag}-` } } });
     await db.answerCount.deleteMany({ where: { dailySetId } });
+    await db.rejectedAnswer.deleteMany({ where: { promptId: { in: promptIds } } });
     await db.dailySetPrompt.deleteMany({ where: { dailySetId } });
     await db.dailySet.deleteMany({ where: { id: dailySetId } });
     await db.answerAlias.deleteMany({ where: { canonical: { promptId: { in: promptIds } } } });
@@ -162,5 +167,47 @@ describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, ()
     const scores = await store.loadScores(dailySetId);
     expect(scores.size).toBeGreaterThanOrEqual(2);
     for (const s of scores.values()) expect(s).toBeGreaterThan(0);
+  });
+
+  it('feeds the review queue and applies admin verdicts to live play (§8.3.1)', async () => {
+    const slug = `it-${tag}-arab-city`;
+    const p = player(5);
+    const { runId } = await game.startRun(p);
+    await game.showPrompt(runId, p, 1);
+    now += 1000;
+    for (const input of ['شفشاون', 'شفشاون', 'افران', 'xyzzyq'])
+      expect(await game.answer(runId, p, { n: 1, input })).toMatchObject({
+        reason: 'unknown_answer',
+      });
+    await rejects.flush();
+    const queue = await reviewList(db, { slug, min: 1, limit: 10 });
+    expect(queue.map((r) => [r.key, r.count, r.source])).toEqual([
+      ['شفشاون', 2, 'SYSTEM'],
+      ['افران', 1, 'SYSTEM'],
+      ['xyzzyq', 1, 'SYSTEM'],
+    ]);
+
+    await reviewAccept(db, slug, 'شفشاون', 'شفشاون');
+    await reviewAlias(db, slug, 'cairo city', 'القاهرة');
+    await reviewReject(db, slug, 'xyzzyq');
+    await expect(reviewAccept(db, slug, 'القاهرة')).rejects.toThrow(/already/);
+    expect((await reviewList(db, { slug, min: 1, limit: 10 })).map((r) => r.key)).toEqual([
+      'افران',
+    ]);
+
+    // The day cache expires after 60 s; new players then see the admin's verdicts.
+    now += 61_000;
+    const expected = [
+      ['xyzzyq', { status: 'invalid', reason: 'invalid_answer' }],
+      ['شفشاون', { status: 'accepted', display: 'شفشاون' }],
+      ['cairo city', { status: 'accepted', display: 'القاهرة' }],
+    ] as const;
+    for (const [i, [input, outcome]] of expected.entries()) {
+      const q = player(6 + i);
+      const run = await game.startRun(q);
+      await game.showPrompt(run.runId, q, 1);
+      now += 1000;
+      expect(await game.answer(run.runId, q, { n: 1, input })).toMatchObject(outcome);
+    }
   });
 });

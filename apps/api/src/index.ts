@@ -7,6 +7,7 @@ import { RedisCounters } from './db/redis-counters';
 import { loadEnvFiles } from './env';
 import { MemoryCounters } from './services/counters';
 import { GameService } from './services/game';
+import { RejectLog } from './services/reject-log';
 
 loadEnvFiles();
 
@@ -19,17 +20,23 @@ const counters = config.redisUrl
   : new MemoryCounters();
 if (counters instanceof RedisCounters) counters.start();
 
-const app = createApp(new GameService(config, store, counters));
+const rejects = new RejectLog(store);
+rejects.start();
+
+const app = createApp(new GameService(config, { store, counters, rejects }));
 const server = app.listen(config.port, () => {
   console.log(`anqa api listening on :${config.port} (DAY_TZ=${config.dayTz})`);
 });
 
-// Flush counts still in Redis before exiting (§8.6).
+// Flush counts still in Redis and buffered rejects before exiting (§8.6).
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.once(signal, () => {
     server.close();
-    const done = counters instanceof RedisCounters ? counters.stop() : Promise.resolve();
+    const done = Promise.all([
+      counters instanceof RedisCounters ? counters.stop() : undefined,
+      rejects.stop(),
+    ]);
     done
-      .catch((err: unknown) => console.error('final counter flush failed', err))
+      .catch((err: unknown) => console.error('final flush failed', err))
       .finally(() => process.exit(0));
   });

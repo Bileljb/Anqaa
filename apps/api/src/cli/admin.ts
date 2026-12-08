@@ -13,6 +13,10 @@ import {
   clearDay,
   listPrompts,
   retirePrompt,
+  reviewAccept,
+  reviewAlias,
+  reviewList,
+  reviewReject,
   scheduleDays,
   showSchedule,
 } from '../db/admin';
@@ -31,7 +35,17 @@ const USAGE = `usage: admin <command>
   schedule [--days ${LOOKAHEAD_DAYS}] [--allow-partial]
                                    fill the next days from APPROVED prompts (the flag is dev only)
   schedule show                    list today's and future sets
-  schedule clear <YYYY-MM-DD>      delete a future set; its prompts go back to APPROVED`;
+  schedule clear <YYYY-MM-DD>      delete a future set; its prompts go back to APPROVED
+
+  review list [--prompt slug] [--min N] [--limit N] [--invalid]
+                                   unknown answers by count (--invalid: the ones marked INVALID)
+  review accept <slug> <answer> [--display text]
+                                   make it a VALID answer (source ADMIN)
+  review alias <slug> <answer> <existing answer>
+                                   make it another spelling of an existing answer
+  review reject <slug> <answer>    mark it INVALID: players see «غير صالح»
+
+  Live players see review changes within 60 s.`;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -44,6 +58,11 @@ async function run(db: Db, argv: string[]): Promise<void> {
       days: { type: 'string' },
       'allow-short-list': { type: 'boolean', default: false },
       'allow-partial': { type: 'boolean', default: false },
+      prompt: { type: 'string' },
+      min: { type: 'string' },
+      limit: { type: 'string' },
+      invalid: { type: 'boolean', default: false },
+      display: { type: 'string' },
     },
   });
   const [group, command, ...args] = positionals;
@@ -126,6 +145,37 @@ async function run(db: Db, argv: string[]): Promise<void> {
   if (group === 'schedule' && command === 'clear' && args.length === 1 && DATE.test(args[0]!)) {
     const slugs = await clearDay(db, args[0]!, today);
     console.log(`cleared ${args[0]}; back to APPROVED: ${slugs.join(', ')}`);
+    return;
+  }
+  if (group === 'review' && command === 'list' && args.length === 0) {
+    const min = values.min === undefined ? 1 : Number(values.min);
+    const limit = values.limit === undefined ? 50 : Number(values.limit);
+    if (!Number.isInteger(min) || !Number.isInteger(limit) || min < 1 || limit < 1)
+      throw new Error('--min and --limit must be positive integers');
+    const rows = await reviewList(db, {
+      slug: values.prompt,
+      min,
+      limit,
+      verdict: values.invalid ? 'INVALID' : 'UNCERTAIN',
+    });
+    for (const r of rows)
+      console.log(`${String(r.count).padStart(5)}  ${r.slug.padEnd(20)} ${r.key}`);
+    console.log(`${rows.length} keys`);
+    return;
+  }
+  if (group === 'review' && command === 'accept' && args.length === 2) {
+    const key = await reviewAccept(db, args[0]!, args[1]!, values.display);
+    console.log(`accepted "${key}" for ${args[0]}`);
+    return;
+  }
+  if (group === 'review' && command === 'alias' && args.length === 3) {
+    const display = await reviewAlias(db, args[0]!, args[1]!, args[2]!);
+    console.log(`"${args[1]}" now counts as «${display}» for ${args[0]}`);
+    return;
+  }
+  if (group === 'review' && command === 'reject' && args.length === 2) {
+    const key = await reviewReject(db, args[0]!, args[1]!);
+    console.log(`marked "${key}" INVALID for ${args[0]}`);
     return;
   }
   console.error(USAGE);

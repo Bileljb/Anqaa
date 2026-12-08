@@ -22,6 +22,8 @@ export interface PromptContent {
   answers: Canonical[];
   /** Normalized alias key → canonical id. */
   aliases: Map<string, string>;
+  /** Keys an admin marked INVALID (§8.3.1); answered with «غير صالح» instead of «غير معروف». */
+  invalid: Set<string>;
 }
 
 export interface DayContent {

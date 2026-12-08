@@ -6,6 +6,7 @@
 import type { TierId } from '@anqa/shared';
 import { Prisma } from '../../generated/prisma/client';
 import type { DurableCounts } from '../services/counters';
+import type { RejectCount, RejectSink } from '../services/reject-log';
 import type { ClaimInput, DayContent, GameStore, RunState } from '../services/store';
 import type { Db } from './client';
 
@@ -37,7 +38,7 @@ function toState(run: RunRow, positions: number): RunState {
   };
 }
 
-export class PrismaStore implements GameStore, DurableCounts {
+export class PrismaStore implements GameStore, DurableCounts, RejectSink {
   constructor(private readonly db: Db) {}
 
   async loadDay(date: string): Promise<DayContent | null> {
@@ -68,6 +69,10 @@ export class PrismaStore implements GameStore, DurableCounts {
       where: { canonical: { promptId: { in: promptIds }, validity: 'VALID' } },
       select: { aliasKey: true, canonicalId: true, canonical: { select: { promptId: true } } },
     });
+    const invalid = await this.db.rejectedAnswer.findMany({
+      where: { promptId: { in: promptIds }, verdict: 'INVALID' },
+      select: { promptId: true, key: true },
+    });
     return {
       dailySetId: set.id,
       date: set.date,
@@ -88,6 +93,7 @@ export class PrismaStore implements GameStore, DurableCounts {
             .filter((a) => a.canonical.promptId === sp.promptId)
             .map((a) => [a.aliasKey, a.canonicalId]),
         ),
+        invalid: new Set(invalid.filter((r) => r.promptId === sp.promptId).map((r) => r.key)),
       })),
     };
   }
@@ -206,5 +212,20 @@ export class PrismaStore implements GameStore, DurableCounts {
       FROM unnest(${ids}::text[], ${values}::int[]) AS t(id, n)
       ON CONFLICT ("dailySetId", "position", "canonicalId")
       DO UPDATE SET "count" = GREATEST("AnswerCount"."count", EXCLUDED."count")`;
+  }
+
+  async saveRejects(rows: RejectCount[]): Promise<void> {
+    if (rows.length === 0) return;
+    // One statement per batch; an existing verdict (e.g. INVALID set by an admin) is kept.
+    await this.db.$executeRaw`
+      INSERT INTO "RejectedAnswer" ("promptId", "key", "verdict", "source", "count")
+      SELECT p, k, 'UNCERTAIN'::"Validity", 'SYSTEM'::"AnswerSource", n
+      FROM unnest(
+        ${rows.map((r) => r.promptId)}::text[],
+        ${rows.map((r) => r.key)}::text[],
+        ${rows.map((r) => r.count)}::int[]
+      ) AS t(p, k, n)
+      ON CONFLICT ("promptId", "key")
+      DO UPDATE SET "count" = "RejectedAnswer"."count" + EXCLUDED."count"`;
   }
 }

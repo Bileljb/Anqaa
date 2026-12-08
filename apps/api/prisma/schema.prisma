@@ -38,6 +38,8 @@ enum AnswerSource {
   WIKIDATA
   LLM
   ADMIN
+  /// No source confirmed the answer, so the rules defaulted to UNCERTAIN (V1 has no LLM).
+  SYSTEM
 }
 
 enum RunMode {

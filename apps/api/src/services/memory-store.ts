@@ -29,6 +29,7 @@ export function dayFromSeeds(
         letterRule: row.letterRule,
         answers,
         aliases,
+        invalid: new Set<string>(),
       };
     }),
   };

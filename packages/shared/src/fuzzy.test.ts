@@ -40,4 +40,16 @@ describe('findCorrection', () => {
     expect(findCorrection('son', candidates)).toBeUndefined();
     expect(findCorrection('xxxxheiser', candidates)).toBeUndefined();
   });
+
+  it('refuses ambiguous corrections (two candidates within reach)', () => {
+    const close = [
+      { key: 'سامسونج', id: 1 },
+      { key: 'سامسونغ', id: 2 },
+    ];
+    // One edit from both: no guess, even though one is listed first.
+    expect(findCorrection('سامسونك', close)).toBeUndefined();
+    // An extra letter is one edit from both as well.
+    expect(findCorrection('سامسونجغ', close)).toBeUndefined();
+    expect(findCorrection('سامسونجج', [close[0]!])?.id).toBe(1);
+  });
 });

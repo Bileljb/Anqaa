@@ -1,12 +1,13 @@
 /** Database side of the admin CLI (V1.2): prompt bank and daily sets (PROJECT_SPEC §10.3). */
 import type { SeedPrompt } from '@anqa/content';
-import { addDays, dayNumberFor } from '@anqa/shared';
+import { addDays, dayNumberFor, matchesLetterRule } from '@anqa/shared';
 import type { PromptStatus } from '../../generated/prisma/client';
 import { approvalProblems } from '../services/prompt-admin';
 import { planSchedule, shortfall, type DayPlan } from '../services/schedule';
+import type { ImportPlan } from '../services/wikidata';
 import type { Db } from './client';
 import { TX_OPTIONS, upsertSeedPrompt } from './prompts';
-import { toSeedRows } from './seed-data';
+import { seedKey, toSeedRows } from './seed-data';
 
 export async function listPrompts(db: Db, status?: PromptStatus) {
   const prompts = await db.prompt.findMany({
@@ -197,5 +198,199 @@ export async function clearDay(db: Db, date: string, today: string): Promise<str
       data: { status: 'APPROVED' },
     });
     return set.prompts.map((p) => p.prompt.slug);
+  }, TX_OPTIONS);
+}
+
+// --- Review queue (V1.11, §8.3.1) ---
+
+export async function reviewList(
+  db: Db,
+  opts: {
+    slug?: string | undefined;
+    min: number;
+    limit: number;
+    verdict?: 'INVALID' | 'UNCERTAIN';
+  },
+) {
+  const rows = await db.rejectedAnswer.findMany({
+    where: {
+      count: { gte: opts.min },
+      verdict: opts.verdict ?? 'UNCERTAIN',
+      ...(opts.slug ? { promptId: await promptIdOf(db, opts.slug) } : {}),
+    },
+    orderBy: [{ count: 'desc' }, { firstSeen: 'asc' }],
+    take: opts.limit,
+  });
+  const prompts = await db.prompt.findMany({
+    where: { id: { in: [...new Set(rows.map((r) => r.promptId))] } },
+    select: { id: true, slug: true },
+  });
+  const slugOf = new Map(prompts.map((p) => [p.id, p.slug]));
+  return rows.map((r) => ({
+    slug: slugOf.get(r.promptId) ?? r.promptId,
+    key: r.key,
+    verdict: r.verdict,
+    source: r.source,
+    count: r.count,
+  }));
+}
+
+async function promptIdOf(db: Db, slug: string, key?: string): Promise<string> {
+  const p = await db.prompt.findUnique({ where: { slug }, select: { id: true, letterRule: true } });
+  if (!p) throw new Error(`no prompt ${slug}`);
+  // Players' answers failing the letter rule are rejected before lookup, so this could never match.
+  if (key !== undefined && p.letterRule && !matchesLetterRule(key, p.letterRule))
+    throw new Error(`"${key}" does not start with ${p.letterRule}`);
+  return p.id;
+}
+
+/** Normalized key (§8.1); throws for input that players could never match. */
+const reviewKey = seedKey;
+
+/** Throws if `key` already resolves to an answer of the prompt (as an answer or an alias). */
+async function assertUnused(db: Db, promptId: string, key: string): Promise<void> {
+  const [answer, alias] = await Promise.all([
+    db.canonicalAnswer.findUnique({ where: { promptId_matchKey: { promptId, matchKey: key } } }),
+    db.answerAlias.findUnique({ where: { promptId_aliasKey: { promptId, aliasKey: key } } }),
+  ]);
+  if (answer || alias) throw new Error(`"${key}" is already a valid answer or alias`);
+}
+
+/** Promotes `input` to a VALID answer (source ADMIN) and removes it from the queue. */
+export async function reviewAccept(
+  db: Db,
+  slug: string,
+  input: string,
+  display?: string,
+): Promise<string> {
+  const key = reviewKey(input);
+  const promptId = await promptIdOf(db, slug, key);
+  await assertUnused(db, promptId, key);
+  await db.$transaction([
+    db.canonicalAnswer.create({
+      data: {
+        promptId,
+        display: display ?? input,
+        matchKey: key,
+        source: 'ADMIN',
+        checkedAt: new Date(),
+      },
+    }),
+    db.rejectedAnswer.deleteMany({ where: { promptId, key } }),
+  ]);
+  return key;
+}
+
+/** Maps `input` to an existing answer (given by its display or any spelling of it). */
+export async function reviewAlias(
+  db: Db,
+  slug: string,
+  input: string,
+  target: string,
+): Promise<string> {
+  const key = reviewKey(input);
+  const promptId = await promptIdOf(db, slug, key);
+  const targetKey = reviewKey(target);
+  const canonical =
+    (await db.canonicalAnswer.findUnique({
+      where: { promptId_matchKey: { promptId, matchKey: targetKey } },
+    })) ??
+    (
+      await db.answerAlias.findUnique({
+        where: { promptId_aliasKey: { promptId, aliasKey: targetKey } },
+        include: { canonical: true },
+      })
+    )?.canonical;
+  if (!canonical || canonical.validity !== 'VALID')
+    throw new Error(`${slug} has no valid answer "${target}"`);
+  await assertUnused(db, promptId, key);
+  await db.$transaction([
+    db.answerAlias.create({ data: { promptId, aliasKey: key, canonicalId: canonical.id } }),
+    db.rejectedAnswer.deleteMany({ where: { promptId, key } }),
+  ]);
+  return canonical.display;
+}
+
+/** Marks `input` INVALID (source ADMIN): players then see «غير صالح». */
+export async function reviewReject(db: Db, slug: string, input: string): Promise<string> {
+  const promptId = await promptIdOf(db, slug);
+  const key = reviewKey(input);
+  await assertUnused(db, promptId, key);
+  const data = { verdict: 'INVALID' as const, source: 'ADMIN' as const, checkedAt: new Date() };
+  await db.rejectedAnswer.upsert({
+    where: { promptId_key: { promptId, key } },
+    create: { promptId, key, ...data },
+    update: data,
+  });
+  return key;
+}
+
+// --- Wikidata import (V1.11, §8.3.1) ---
+
+/** Every key the prompt resolves (answers and aliases) → its answer's match key. */
+export async function promptKeys(db: Db, slug: string) {
+  const prompt = await db.prompt.findUnique({
+    where: { slug },
+    select: {
+      id: true,
+      letterRule: true,
+      answers: {
+        select: { matchKey: true, aliases: { select: { aliasKey: true, promptId: true } } },
+      },
+    },
+  });
+  if (!prompt) throw new Error(`no prompt ${slug}`);
+  const keys = new Map<string, string>();
+  for (const a of prompt.answers) {
+    keys.set(a.matchKey, a.matchKey);
+    for (const al of a.aliases) if (al.promptId === prompt.id) keys.set(al.aliasKey, a.matchKey);
+  }
+  return { promptId: prompt.id, letterRule: prompt.letterRule, keys };
+}
+
+/**
+ * Writes an import plan: new VALID answers (source WIKIDATA) and aliases, in one transaction.
+ * Keys that became valid leave the review queue.
+ */
+export async function applyImport(db: Db, promptId: string, plan: ImportPlan): Promise<void> {
+  const now = new Date();
+  // Batched: a few statements whatever the list size.
+  await db.$transaction(async (tx) => {
+    await tx.canonicalAnswer.createMany({
+      data: plan.answers.map((a) => ({
+        promptId,
+        display: a.display,
+        matchKey: a.matchKey,
+        source: 'WIKIDATA' as const,
+        checkedAt: now,
+      })),
+    });
+    const targets = [
+      ...plan.answers.map((a) => a.matchKey),
+      ...plan.aliases.map((a) => a.matchKey),
+    ];
+    const ids = new Map(
+      (
+        await tx.canonicalAnswer.findMany({
+          where: { promptId, matchKey: { in: targets } },
+          select: { id: true, matchKey: true },
+        })
+      ).map((r) => [r.matchKey, r.id]),
+    );
+    await tx.answerAlias.createMany({
+      data: [
+        ...plan.answers.flatMap((a) =>
+          a.aliasKeys.map((aliasKey) => ({ aliasKey, matchKey: a.matchKey })),
+        ),
+        ...plan.aliases,
+      ].map(({ aliasKey, matchKey }) => ({ promptId, aliasKey, canonicalId: ids.get(matchKey)! })),
+    });
+    const valid = [
+      ...plan.answers.flatMap((a) => [a.matchKey, ...a.aliasKeys]),
+      ...plan.aliases.map((a) => a.aliasKey),
+    ];
+    await tx.rejectedAnswer.deleteMany({
+      where: { promptId, key: { in: valid }, verdict: 'UNCERTAIN' },
+    });
   }, TX_OPTIONS);
 }

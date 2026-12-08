@@ -22,6 +22,7 @@ import {
 import type { Config } from '../config';
 import { signReceipt } from '../lib/receipt';
 import { percentileFrom, type Counters } from './counters';
+import type { RejectLog } from './reject-log';
 import type {
   Canonical,
   DayContent,
@@ -59,6 +60,13 @@ interface Day {
   prompts: PromptIndex[];
 }
 
+export interface GameDeps {
+  store: GameStore;
+  counters: Counters;
+  /** Review-queue feed for rejected answers (§8.3.1); optional in tests. */
+  rejects?: RejectLog;
+}
+
 /**
  * Daily-run engine (§7, §8.5, §8.7). Runs live in the GameStore and counts in Counters; this
  * class holds only a day cache.
@@ -67,12 +75,18 @@ export class GameService {
   private cache: { date: string; loadedAt: number; day: Day | null } | undefined;
   private readonly bannedKeys: Set<string>;
 
+  private readonly store: GameStore;
+  private readonly counters: Counters;
+  private readonly rejects: RejectLog | undefined;
+
   constructor(
     private readonly config: Config,
-    private readonly store: GameStore,
-    private readonly counters: Counters,
+    deps: GameDeps,
     private readonly now: () => number = Date.now,
   ) {
+    this.store = deps.store;
+    this.counters = deps.counters;
+    this.rejects = deps.rejects;
     this.bannedKeys = new Set(
       BANNED_WORDS.map((w) => normalizeAnswer(w)).flatMap((r) => (r.ok ? [r.key] : [])),
     );
@@ -147,10 +161,19 @@ export class GameService {
       // Known answers skip this so short real ones (e.g. "lg") stay playable.
       const shape = answerShapeProblem(key);
       if (shape) return { status: 'invalid', reason: shape };
+      // Resolution order (§8.3.1): exact or alias, then cached verdict, then strict fuzzy.
+      if (prompt.content.invalid.has(key)) {
+        this.rejects?.record(prompt.content.promptId, key);
+        return { status: 'invalid', reason: 'invalid_answer' };
+      }
       const candidates = await this.correctionCandidates(day, prompt);
       const correction = findCorrection(key, candidates);
-      // Not in the game's list: rejected even if it is real (§8.3.1). The player may retry.
-      if (!correction) return { status: 'invalid', reason: 'unknown_answer' };
+      // Not confirmed by any source: UNCERTAIN, rejected even if real (no LLM in V1). The key
+      // goes to the review queue; the player may retry.
+      if (!correction) {
+        this.rejects?.record(prompt.content.promptId, key);
+        return { status: 'invalid', reason: 'unknown_answer' };
+      }
       if (!req.confirmCorrection)
         return { status: 'correction', correction: { display: correction.display } };
       canonical = correction;

@@ -63,6 +63,26 @@ pnpm --filter @anqa/api admin schedule clear 2026-12-20       # future days only
 
 Until V1.C content lands, two dev-only flags (refused with `NODE_ENV=production`) let the 7 V0 prompts through: `approve --allow-short-list` waives the 30-answer minimum for `CLOSED_LIST` prompts, and `schedule --allow-partial` writes the days it can fill (it still exits 1 and warns).
 
+### Validity and the review queue (V1.11)
+
+An answer is valid only if a source confirms it (§8.3.1): the seeded list, a Wikidata import or an admin. Anything else is rejected as «❔ غير معروف» and counted in the review queue (normalized key only, flushed every 60 s). A typo gets a "هل تقصد…؟" confirmation only when exactly one answer is within reach. No LLM in V1.
+
+```sh
+pnpm --filter @anqa/api admin review list [--prompt arab-city] [--min 3]
+pnpm --filter @anqa/api admin review accept arab-city شفشاون            # new VALID answer
+pnpm --filter @anqa/api admin review alias arab-city "cairo city" القاهرة  # another spelling
+pnpm --filter @anqa/api admin review reject arab-city xyzzy               # INVALID: «غير صالح»
+```
+
+Reference lists from Wikidata (`packages/content/wikidata/*.rq` holds the queries and documents the expected variables). Always review the dry run first:
+
+```sh
+pnpm --filter @anqa/api wikidata arab-city ../../packages/content/wikidata/arab-city.rq --dry-run cities.csv
+pnpm --filter @anqa/api wikidata arab-city ../../packages/content/wikidata/arab-city.rq
+```
+
+The import only adds answers and spellings; existing ones are never changed. Live players see review and import changes within 60 s.
+
 ### Redis (V1.4)
 
 Live answer counts and the score distribution live in [Upstash](https://upstash.com) Redis (free tier). Put the database's TCP URL (`rediss://default:…@….upstash.io:6379`, not the `redis-cli` command) in `REDIS_URL`. Counts are flushed to Postgres (`AnswerCount`) every 60 s and on shutdown; if Redis loses its data, counts are rebuilt from Postgres. Without `REDIS_URL` the dev API keeps counts in memory (refused in production). The Redis integration tests (`apps/api/src/db/redis-counters.test.ts`) run when `REDIS_URL` is set, under a throwaway `test:` key prefix.

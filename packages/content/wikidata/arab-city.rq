@@ -1,0 +1,17 @@
+# Reference list for prompt `arab-city` (CLOSED_LIST, §8.3.1).
+# Cities in Arab League member states with at least 100,000 people, most populous first.
+# Import: pnpm --filter @anqa/api wikidata arab-city ../../packages/content/wikidata/arab-city.rq --dry-run cities.csv
+SELECT ?item ?labelAr ?altAr ?labelEn WHERE {
+  VALUES ?country {
+    wd:Q79 wd:Q851 wd:Q878 wd:Q1028 wd:Q262 wd:Q948 wd:Q1016 wd:Q1049 wd:Q796 wd:Q858 wd:Q810
+    wd:Q822 wd:Q219060 wd:Q817 wd:Q846 wd:Q398 wd:Q842 wd:Q805 wd:Q1025 wd:Q1045 wd:Q977 wd:Q970
+  }
+  ?item wdt:P31/wdt:P279* wd:Q515 ;
+        wdt:P17 ?country ;
+        wdt:P1082 ?population .
+  FILTER(?population >= 100000)
+  ?item rdfs:label ?labelAr . FILTER(LANG(?labelAr) = "ar")
+  OPTIONAL { ?item skos:altLabel ?altAr . FILTER(LANG(?altAr) = "ar") }
+  OPTIONAL { ?item rdfs:label ?labelEn . FILTER(LANG(?labelEn) = "en") }
+}
+ORDER BY DESC(?population)
