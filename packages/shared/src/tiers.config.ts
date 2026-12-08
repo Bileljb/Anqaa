@@ -23,9 +23,6 @@ export const SHARE_THRESHOLDS = {
   gem: 0.0003,
 } as const;
 
-/** An UNCERTAIN answer seen at most this many times scores as `odd`. */
-export const ODD_MAX_COUNT = 2;
-
 /** priorShare used for answers the cold-start prior did not predict. */
 export const UNSEEN_PRIOR_SHARE = 0.00001;
 

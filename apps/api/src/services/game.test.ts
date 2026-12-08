@@ -15,6 +15,13 @@ beforeEach(() => {
   game = new GameService(loadConfig({}), V0_PROMPTS, () => now);
 });
 
+/** Starts a run for `player` and answers prompt 1 with `input`. */
+function answerFirst(player: string, input: string) {
+  const { runId } = game.startRun(player);
+  game.showPrompt(runId, player, 1);
+  return game.answer(runId, player, { n: 1, input });
+}
+
 function expectError(fn: () => unknown, status: number) {
   try {
     fn();
@@ -100,21 +107,9 @@ describe('answering', () => {
     });
   });
 
-  it('gives a never-seen answer a high tier (V0 trusts unseen answers)', () => {
-    const { runId } = game.startRun(P1);
-    game.showPrompt(runId, P1, 1);
-    const r = game.answer(runId, P1, { n: 1, input: 'شفشاون' });
-    expect(r).toMatchObject({ status: 'accepted', display: 'شفشاون', tier: 'rare' });
-  });
-
-  it('scores unseen answers as odd when untrusted', () => {
-    game = new GameService(loadConfig({ TRUST_UNSEEN_ANSWERS: 'false' }), V0_PROMPTS, () => now);
-    const { runId } = game.startRun(P1);
-    game.showPrompt(runId, P1, 1);
-    expect(game.answer(runId, P1, { n: 1, input: 'شفشاون' })).toMatchObject({
-      tier: 'odd',
-      points: 15,
-    });
+  it('gives a never-seen answer a share tier only when TRUST_UNSEEN_ANSWERS=true', () => {
+    game = new GameService(loadConfig({ TRUST_UNSEEN_ANSWERS: 'true' }), V0_PROMPTS, () => now);
+    expect(answerFirst(P1, 'شفشاون')).toMatchObject({ display: 'شفشاون', tier: 'rare' });
   });
 
   it('accepts answers within the grace period and rejects late ones', () => {
@@ -144,6 +139,60 @@ describe('answering', () => {
     const first = game.showPrompt(runId, P1, 1);
     now += 10_000;
     expect(game.showPrompt(runId, P1, 1).deadline).toBe(first.deadline);
+  });
+});
+
+describe('validity scoring (§8.5: not VALID → odd, INVALID → rejected)', () => {
+  it('never scores gibberish above 15 points, even when 10 players type it', () => {
+    for (const word of ['f', 'j', 'vdq', 'vfqj']) {
+      for (let i = 0; i < 10; i++) {
+        const r = answerFirst(`gibberish-${word}-${i}`, word);
+        if (word.length < 3) expect(r).toEqual({ status: 'invalid', reason: 'too_short' });
+        else expect(r).toMatchObject({ status: 'accepted', tier: 'odd', points: 15 });
+      }
+    }
+  });
+
+  it('scores an answer outside the seeded list as odd, even at count 100', () => {
+    for (let i = 0; i < 100; i++) {
+      expect(answerFirst(`player-${i}`, 'شفشاون')).toMatchObject({ tier: 'odd', points: 15 });
+    }
+  });
+
+  it('scores a seeded answer by share', () => {
+    expect(answerFirst(P1, 'القاهرة')).toMatchObject({ tier: 'common', points: 10 });
+  });
+
+  it.each([
+    ['f', 'too_short'],
+    ['ج', 'too_short'],
+    ['ab', 'too_short'],
+    ['123', 'no_letters'],
+  ] as const)('rejects %s (%s) without scoring or consuming the prompt', (input, reason) => {
+    const { runId } = game.startRun(P1);
+    game.showPrompt(runId, P1, 1);
+    expect(game.answer(runId, P1, { n: 1, input })).toEqual({ status: 'invalid', reason });
+    expect(game.answer(runId, P1, { n: 1, input: 'دبي' }).status).toBe('accepted');
+  });
+
+  it('accepts a short answer that is in the seeded list (lg)', () => {
+    const { runId } = game.startRun(P1);
+    const n = V0_PROMPTS.findIndex((p) => p.slug === 'phone-brand') + 1;
+    for (let p = 1; p < n; p++) {
+      game.showPrompt(runId, P1, p);
+      game.answer(runId, P1, { n: p, input: 'شيء نادر جدا' });
+    }
+    game.showPrompt(runId, P1, n);
+    expect(game.answer(runId, P1, { n, input: 'LG' })).toMatchObject({
+      status: 'accepted',
+      display: 'إل جي',
+    });
+  });
+
+  it('scores an answer by share once it is promoted to VALID', () => {
+    expect(answerFirst(P1, 'شفشاون')).toMatchObject({ tier: 'odd' });
+    expect(game.promoteAnswer(1, 'شفشاون')).toBe(true);
+    expect(answerFirst(P2, 'شفشاون')).toMatchObject({ tier: 'rare', points: 60 });
   });
 });
 

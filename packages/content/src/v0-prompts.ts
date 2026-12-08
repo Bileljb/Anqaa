@@ -106,6 +106,7 @@ export const V0_PROMPTS: SeedPrompt[] = [
       { display: 'ون بلس', prior: 0.01, aliases: ['oneplus', 'one plus', 'وان بلس'] },
       { display: 'موتورولا', prior: 0.01, aliases: ['motorola'] },
       { display: 'سوني', prior: 0.01, aliases: ['sony'] },
+      { display: 'إل جي', prior: 0.01, aliases: ['lg', 'ال جي'] },
       { display: 'جوجل بكسل', prior: 0.01, aliases: ['جوجل', 'غوغل', 'google', 'pixel', 'بكسل'] },
     ],
   },

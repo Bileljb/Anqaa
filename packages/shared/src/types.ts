@@ -44,7 +44,13 @@ export interface AnswerRequest {
 }
 
 export type InvalidReason =
-  'empty' | 'too_long' | 'too_many_words' | 'letter_rule' | 'invalid_answer';
+  | 'empty'
+  | 'too_long'
+  | 'too_many_words'
+  | 'too_short'
+  | 'no_letters'
+  | 'letter_rule'
+  | 'invalid_answer';
 
 export type AnswerResponse =
   | { status: 'invalid'; reason: InvalidReason }

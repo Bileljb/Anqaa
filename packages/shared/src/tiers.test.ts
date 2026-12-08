@@ -52,21 +52,21 @@ describe('tierForShare (§8.5 thresholds)', () => {
 describe('resolveTier', () => {
   const base = { total: 100_000, priorWeight: 200 };
 
-  it('gives odd to rarely seen UNCERTAIN answers', () => {
-    expect(resolveTier({ ...base, count: 1, validity: 'UNCERTAIN' })).toBe('odd');
-    expect(resolveTier({ ...base, count: 2, validity: 'UNCERTAIN' })).toBe('odd');
-  });
-
-  it('caps UNCERTAIN answers at rare', () => {
-    expect(resolveTier({ ...base, count: 3, validity: 'UNCERTAIN' })).toBe('rare');
-  });
+  it.each([1, 2, 3, 100, 20_000, 100_000])(
+    'gives odd to an UNCERTAIN answer seen %i times, whatever its share',
+    (count) => {
+      expect(resolveTier({ ...base, count, validity: 'UNCERTAIN' })).toBe('odd');
+      expect(resolveTier({ ...base, count, priorShare: 0.5, validity: 'UNCERTAIN' })).toBe('odd');
+    },
+  );
 
   it('lets VALID rare answers reach legend', () => {
     expect(resolveTier({ ...base, count: 1, validity: 'VALID' })).toBe('legend');
   });
 
-  it('keeps popular answers common regardless of validity', () => {
-    expect(resolveTier({ ...base, count: 20_000, validity: 'UNCERTAIN' })).toBe('common');
+  it('scores VALID answers by share', () => {
+    expect(resolveTier({ ...base, count: 20_000, validity: 'VALID' })).toBe('common');
+    expect(resolveTier({ ...base, count: 2_000, validity: 'VALID' })).toBe('familiar');
   });
 });
 

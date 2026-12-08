@@ -92,3 +92,28 @@ export function matchesLetterRule(key: string, letterRule: string): boolean {
   if (!rule.ok) return true;
   return key.startsWith(rule.key[0] ?? '');
 }
+
+export type ShapeFailure = 'too_short' | 'no_letters';
+
+/** Unknown answers need at least this many letters. */
+export const MIN_LETTERS = 2;
+/** Unknown Latin-only answers need at least this many characters ("vdq" passes, "ab" does not). */
+export const MIN_LATIN_CHARS = 3;
+
+const LETTER_RE = /\p{L}/gu;
+const LATIN_ONLY_RE = /^\p{Script=Latin}+$/u;
+
+/**
+ * Rejects keys that cannot be a real answer: no letters, a single letter, or Latin-only under
+ * MIN_LATIN_CHARS. Run it only on keys that are not seeded answers or aliases, so short known
+ * answers (e.g. "lg") stay playable.
+ */
+export function answerShapeProblem(key: string): ShapeFailure | null {
+  const letters = key.match(LETTER_RE) ?? [];
+  if (letters.length === 0) return 'no_letters';
+  if (letters.length < MIN_LETTERS) return 'too_short';
+  const compact = key.replace(WHITESPACE_RE, '');
+  if (LATIN_ONLY_RE.test(letters.join('')) && [...compact].length < MIN_LATIN_CHARS)
+    return 'too_short';
+  return null;
+}

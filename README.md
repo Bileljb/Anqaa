@@ -31,7 +31,7 @@ Checks (CI runs the same): `pnpm lint && pnpm typecheck && pnpm test`
 
 ## V0 notes
 
-- No validity check yet (V1.11), so never-seen answers are trusted as valid (`TRUST_UNSEEN_ANSWERS=true`). Set it to `false` to score them as `odd` (15) like V1 will.
+- No validity check yet (V1.11). Only seeded answers and aliases are `VALID`; anything else scores `odd` (15) however many players give it, and one-letter, letter-less or Latin-only inputs under 3 characters are rejected (unless they are a seeded answer, e.g. `LG`). `TRUST_UNSEEN_ANSWERS=true` treats unseen answers as `VALID` for local tier testing only; it logs a warning and is refused with `NODE_ENV=production`.
 - State is in memory: restarting the API wipes today's runs and counts.
 - Prompt priors in `packages/content/src/v0-prompts.ts` are hand estimates and need native-speaker review.
 

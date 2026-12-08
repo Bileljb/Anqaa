@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayForm, matchesLetterRule, normalizeAnswer } from './normalize';
+import { answerShapeProblem, displayForm, matchesLetterRule, normalizeAnswer } from './normalize';
 
 function key(raw: string): string {
   const r = normalizeAnswer(raw);
@@ -88,5 +88,23 @@ describe('matchesLetterRule', () => {
     expect(matchesLetterRule(key('الجمل'), 'ج')).toBe(true);
     expect(matchesLetterRule(key('أسد'), 'ا')).toBe(true);
     expect(matchesLetterRule(key('قط'), 'ج')).toBe(false);
+  });
+});
+
+describe('answerShapeProblem', () => {
+  it.each([
+    ['f', 'too_short'],
+    ['j', 'too_short'],
+    ['ج', 'too_short'],
+    ['ab', 'too_short'],
+    ['a b', 'too_short'],
+    ['123', 'no_letters'],
+    ['٣٠٠', 'no_letters'],
+  ] as const)('rejects %s (%s)', (raw, reason) => {
+    expect(answerShapeProblem(key(raw))).toBe(reason);
+  });
+
+  it.each(['vdq', 'vfqj', 'جو', 'شاي', 'f1x'])('lets %s through', (raw) => {
+    expect(answerShapeProblem(key(raw))).toBeNull();
   });
 });

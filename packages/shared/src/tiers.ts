@@ -1,5 +1,4 @@
 import {
-  ODD_MAX_COUNT,
   SCORE_BANDS,
   SHARE_THRESHOLDS,
   UNSEEN_PRIOR_SHARE,
@@ -36,18 +35,14 @@ export function tierForShare(share: number): Exclude<TierId, 'odd'> {
 }
 
 /**
- * Tier for an accepted (non-INVALID) answer.
- * - UNCERTAIN and seen ≤ ODD_MAX_COUNT times → `odd`.
- * - `gem`/`legend` require VALID; an UNCERTAIN answer that would reach them is capped at `rare`.
- *   (The spec leaves this case open; capping keeps unverified answers from out-scoring verified ones.)
+ * Tier for an accepted (non-INVALID) answer (§8.5): anything not VALID is `odd`, however often
+ * it is given; only VALID answers reach the share thresholds.
  */
 export function resolveTier(
   input: ShareInput & { validity: Exclude<Validity, 'INVALID'> },
 ): TierId {
-  if (input.validity === 'UNCERTAIN' && input.count <= ODD_MAX_COUNT) return 'odd';
-  const tier = tierForShare(blendedShare(input));
-  if (input.validity !== 'VALID' && (tier === 'gem' || tier === 'legend')) return 'rare';
-  return tier;
+  if (input.validity !== 'VALID') return 'odd';
+  return tierForShare(blendedShare(input));
 }
 
 export function bandForScore(score: number): BandId {

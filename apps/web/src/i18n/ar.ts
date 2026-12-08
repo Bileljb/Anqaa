@@ -36,6 +36,8 @@ export const ar = {
     empty: 'اكتب جوابًا أولًا.',
     too_long: 'الجواب طويل جدًا.',
     too_many_words: 'الجواب طويل جدًا، اختصر.',
+    too_short: 'الجواب قصير جدًا.',
+    no_letters: 'اكتب جوابًا بالحروف.',
     letter_rule: 'الجواب يجب أن يبدأ بالحرف المطلوب.',
     invalid_answer: 'غير صالح، حاول مرة أخرى.',
   } satisfies Record<InvalidReason, string>,

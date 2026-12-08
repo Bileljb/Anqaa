@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { BANNED_WORDS, type SeedPrompt } from '@anqa/content';
 import {
+  answerShapeProblem,
   bandForScore,
   dayKey,
   dayNumberFor,
@@ -134,6 +135,9 @@ export class GameService {
 
     let canonical = book.lookup(key);
     if (!canonical) {
+      // Known answers skip this so short real ones (e.g. "lg") stay playable.
+      const shape = answerShapeProblem(key);
+      if (shape) return { status: 'invalid', reason: shape };
       const correction = findCorrection(key, book.correctionCandidates());
       if (correction && !req.confirmCorrection) {
         return { status: 'correction', correction: { display: correction.display } };
@@ -159,6 +163,17 @@ export class GameService {
     slot.outcome = tier;
     slot.canonicalId = canonical.id;
     return { status: 'accepted', display: canonical.display, tier, points: pointsFor(tier) };
+  }
+
+  /**
+   * Marks today's answer to prompt `position` as VALID, as an admin would from the review queue
+   * (§8.3.1). V0 has no admin route; this is the engine hook V1 will expose.
+   */
+  promoteAnswer(position: number, input: string): boolean {
+    const normalized = normalizeAnswer(input);
+    const book = this.day().books[position - 1];
+    if (!normalized.ok || !book) return false;
+    return book.promote(normalized.key);
   }
 
   finish(runId: string, playerId: string): FinishResponse {

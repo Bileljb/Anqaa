@@ -62,6 +62,14 @@ export class PromptBook {
     return c;
   }
 
+  /** Sets an existing answer's validity to VALID. Returns false if the key is unknown. */
+  promote(key: string): boolean {
+    const c = this.lookup(key);
+    if (!c) return false;
+    c.validity = 'VALID';
+    return true;
+  }
+
   count(id: string): number {
     return this.counts.get(id) ?? 0;
   }
