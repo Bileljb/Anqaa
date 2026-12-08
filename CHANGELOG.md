@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased — V0
+## Unreleased — V1
+
+- V1.1: Prisma 7 schema (§6) with the pg driver adapter, initial migration, idempotent seed of the prompt bank from `packages/content` (prompts by slug, answers, aliases; new prompts start as DRAFT). Seed prompts now declare `validitySource`.
+
+## V0
 
 - V0.1: pnpm monorepo, strict TypeScript, ESLint + Prettier, Vitest, GitHub Actions CI.
 - V0.2: Arabic normalization (`normalizeAnswer`) with the §15 fixtures.

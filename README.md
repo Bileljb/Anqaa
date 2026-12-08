@@ -29,6 +29,20 @@ Open http://localhost:3000. To playtest on a phone on the same Wi-Fi, open `http
 
 Checks (CI runs the same): `pnpm lint && pnpm typecheck && pnpm test`
 
+### Database (V1)
+
+Postgres runs on [Neon](https://neon.tech) (free tier); Prisma 7 lives in `apps/api/prisma`.
+
+1. Create a Neon project and copy its **direct** connection string (host without `-pooler`) into `DATABASE_URL` in `.env`.
+2. Apply migrations and seed the prompt bank:
+
+```sh
+pnpm --filter @anqa/api db:deploy   # apply migrations
+pnpm --filter @anqa/api db:seed     # upsert prompts, answers and aliases from packages/content
+```
+
+After changing `schema.prisma`, create a migration with `pnpm --filter @anqa/api db:migrate`. The generated client (`apps/api/generated`) is not committed; `pnpm typecheck` regenerates it.
+
 ## V0 notes
 
 - No validity check yet (V1.11). Only seeded answers and aliases are `VALID` and score; anything else is rejected as «❔ غير معروف» (even real words) and the player can retry until the timer runs out (then 0). One-letter, letter-less or Latin-only inputs under 3 characters are rejected (unless they are a seeded answer, e.g. `LG`). `TRUST_UNSEEN_ANSWERS=true` treats unseen answers as `VALID` for local tier testing only; it logs a warning and is refused with `NODE_ENV=production`.

@@ -1,15 +1,10 @@
-import { existsSync } from 'node:fs';
 import { V0_PROMPTS } from '@anqa/content';
 import { createApp } from './app';
 import { checkConfig, loadConfig } from './config';
+import { loadEnvFiles } from './env';
 import { GameService } from './services/game';
 
-for (const file of ['.env', '../../.env']) {
-  if (existsSync(file)) {
-    process.loadEnvFile(file);
-    break;
-  }
-}
+loadEnvFiles();
 
 const config = loadConfig();
 // Throws (refusing to start) on unsafe production settings.

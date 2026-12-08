@@ -1,5 +1,6 @@
 import type { SeedPrompt } from '@anqa/content';
-import { hasLetters, normalizeAnswer, type Validity } from '@anqa/shared';
+import type { Validity } from '@anqa/shared';
+import { seedKey as keyOf } from '../db/seed-data';
 
 export interface Canonical {
   id: string;
@@ -11,14 +12,6 @@ export interface Canonical {
 
 /** Minimum observed count before a player-created answer becomes a typo-correction target (§8.2). */
 const CORRECTION_MIN_COUNT = 5;
-
-function keyOf(raw: string): string {
-  const r = normalizeAnswer(raw);
-  if (!r.ok) throw new Error(`seed answer does not normalize: ${raw}`);
-  // Players' letter-less input is rejected before lookup, so such a seed could never match.
-  if (!hasLetters(r.key)) throw new Error(`seed answer has no letters: ${raw}`);
-  return r.key;
-}
 
 /**
  * Canonical answers, aliases and live counts for one prompt of one day.

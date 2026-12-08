@@ -1,0 +1,188 @@
+// Data model (PROJECT_SPEC §6). Deviations from the sketch:
+// - Prompt.slug: stable id from packages/content so seeding is idempotent.
+// - CanonicalAnswer.embedding (pgvector) is left out until V2.7.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PromptStatus {
+  DRAFT
+  APPROVED
+  SCHEDULED
+  USED
+  RETIRED
+}
+
+enum Validity {
+  VALID
+  INVALID
+  UNCERTAIN
+}
+
+/// Where VALID comes from (§8.3.1).
+enum ValiditySource {
+  CLOSED_LIST
+  ENTITY
+  OPEN
+}
+
+/// Who set a validity verdict.
+enum AnswerSource {
+  SEED
+  WIKIDATA
+  LLM
+  ADMIN
+}
+
+enum RunMode {
+  DAILY
+  ARCHIVE
+  UNLIMITED
+  PACK
+  PARTY
+}
+
+model Prompt {
+  id             String            @id @default(cuid())
+  slug           String            @unique
+  textAr         String
+  textFr         String?
+  textEn         String?
+  category       String /// e.g. "geography", "food", "football"
+  tags           String[] /// e.g. ["ramadan","gulf"]
+  countryTags    String[] /// ISO codes the prompt resonates with: ["EG","SA","TN"]
+  difficulty     Int               @default(2) /// 1 broad/easy .. 3 narrow/hard
+  letterRule     String? /// optional initial-letter constraint, e.g. "م"
+  validitySource ValiditySource? /// required before APPROVED (§10.3)
+  entityQuery    Json? /// ENTITY only: Wikidata constraints (occupation, min sitelinks)
+  status         PromptStatus      @default(DRAFT)
+  createdAt      DateTime          @default(now())
+  dailySlots     DailySetPrompt[]
+  answers        CanonicalAnswer[]
+}
+
+model DailySet {
+  id        String           @id @default(cuid())
+  date      String           @unique /// YYYY-MM-DD in DAY_TZ
+  dayNumber Int              @unique
+  prompts   DailySetPrompt[]
+}
+
+model DailySetPrompt {
+  dailySetId String
+  position   Int /// 1..7
+  promptId   String
+  dailySet   DailySet @relation(fields: [dailySetId], references: [id])
+  prompt     Prompt   @relation(fields: [promptId], references: [id])
+
+  @@id([dailySetId, position])
+}
+
+/// Per-prompt answers: the reference list and every accepted answer. VALID only;
+/// INVALID and UNCERTAIN verdicts live in RejectedAnswer (§8.3.1).
+model CanonicalAnswer {
+  id         String        @id @default(cuid())
+  promptId   String
+  display    String /// shown to players (nice form)
+  matchKey   String /// normalized key (§8.1)
+  validity   Validity      @default(VALID) /// VALID only (kept for audit/demotion)
+  source     AnswerSource /// who set `validity`
+  checkedAt  DateTime? /// when `validity` was last decided
+  priorShare Float? /// estimated share, for cold start (§8.4)
+  createdAt  DateTime      @default(now())
+  prompt     Prompt        @relation(fields: [promptId], references: [id])
+  aliases    AnswerAlias[]
+
+  @@unique([promptId, matchKey])
+}
+
+model AnswerAlias {
+  id          String          @id @default(cuid())
+  promptId    String? /// null = global alias
+  aliasKey    String
+  canonicalId String
+  canonical   CanonicalAnswer @relation(fields: [canonicalId], references: [id])
+
+  @@unique([promptId, aliasKey])
+}
+
+/// Review queue (§8.3.1) and INVALID/UNCERTAIN verdict cache. Kept apart so garbage never
+/// becomes a CanonicalAnswer.
+model RejectedAnswer {
+  promptId  String
+  key       String /// normalized key (§8.1)
+  verdict   Validity /// INVALID or UNCERTAIN
+  source    AnswerSource
+  count     Int          @default(1)
+  firstSeen DateTime     @default(now())
+  checkedAt DateTime?
+
+  @@id([promptId, key])
+}
+
+/// Durable counts, flushed from Redis. Daily counts are frozen per (dailySet, position).
+model AnswerCount {
+  dailySetId  String
+  position    Int
+  canonicalId String
+  count       Int
+
+  @@id([dailySetId, position, canonicalId])
+}
+
+model Player {
+  id        String   @id @default(uuid()) /// anonymous device id (cookie + localStorage)
+  userId    String? /// set when an account exists (V2)
+  country   String? /// from CDN header, coarse only
+  createdAt DateTime @default(now())
+  runs      Run[]
+}
+
+model Run {
+  id         String      @id @default(uuid())
+  playerId   String
+  mode       RunMode
+  dailySetId String?
+  startedAt  DateTime    @default(now())
+  finishedAt DateTime?
+  score      Int         @default(0)
+  answers    RunAnswer[]
+  player     Player      @relation(fields: [playerId], references: [id])
+
+  @@unique([playerId, dailySetId, mode]) /// one daily run per player
+}
+
+model RunAnswer {
+  runId       String
+  position    Int
+  rawInput    String
+  canonicalId String?
+  tier        String? /// tier id or "timeout"/"invalid"
+  points      Int       @default(0)
+  shownAt     DateTime /// server time when the prompt was served
+  submittedAt DateTime?
+  run         Run       @relation(fields: [runId], references: [id])
+
+  @@id([runId, position])
+}
+
+model Suggestion {
+  id        String   @id @default(cuid())
+  text      String
+  playerId  String?
+  createdAt DateTime @default(now())
+  status    String   @default("new")
+}
+
+model Feedback {
+  id         String   @id @default(cuid())
+  rating     Int
+  dailySetId String?
+  createdAt  DateTime @default(now())
+}

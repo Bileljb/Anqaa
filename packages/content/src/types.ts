@@ -9,6 +9,8 @@ export interface SeedAnswer {
 
 export interface SeedPrompt {
   slug: string;
+  /** Where VALID answers come from (§8.3.1); mirrors the Prisma `ValiditySource` enum. */
+  validitySource: 'CLOSED_LIST' | 'ENTITY' | 'OPEN';
   textAr: string;
   category: string;
   difficulty: 1 | 2 | 3;

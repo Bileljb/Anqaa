@@ -7,6 +7,7 @@ import type { SeedPrompt } from './types';
 export const V0_PROMPTS: SeedPrompt[] = [
   {
     slug: 'arab-city',
+    validitySource: 'CLOSED_LIST',
     textAr: 'اذكر مدينة عربية',
     category: 'geography',
     difficulty: 1,
@@ -38,6 +39,7 @@ export const V0_PROMPTS: SeedPrompt[] = [
   },
   {
     slug: 'popular-dish',
+    validitySource: 'OPEN',
     textAr: 'اذكر أكلة شعبية',
     category: 'food',
     difficulty: 1,
@@ -65,6 +67,7 @@ export const V0_PROMPTS: SeedPrompt[] = [
   },
   {
     slug: 'comes-in-pairs',
+    validitySource: 'OPEN',
     textAr: 'اذكر شيئًا يأتي في زوجين',
     category: 'objects',
     difficulty: 2,
@@ -88,6 +91,7 @@ export const V0_PROMPTS: SeedPrompt[] = [
   },
   {
     slug: 'phone-brand',
+    validitySource: 'CLOSED_LIST',
     textAr: 'اذكر علامة تجارية للهواتف',
     category: 'brands',
     difficulty: 2,
@@ -112,6 +116,7 @@ export const V0_PROMPTS: SeedPrompt[] = [
   },
   {
     slug: 'hot-drink',
+    validitySource: 'CLOSED_LIST',
     textAr: 'اذكر مشروبًا ساخنًا',
     category: 'drinks',
     difficulty: 2,
@@ -139,6 +144,7 @@ export const V0_PROMPTS: SeedPrompt[] = [
   },
   {
     slug: 'animal-jeem',
+    validitySource: 'CLOSED_LIST',
     textAr: 'اذكر اسم حيوان يبدأ بحرف الجيم',
     category: 'animals',
     difficulty: 3,
@@ -160,6 +166,7 @@ export const V0_PROMPTS: SeedPrompt[] = [
   },
   {
     slug: 'arab-footballer',
+    validitySource: 'ENTITY',
     textAr: 'اذكر لاعب كرة قدم عربيًا',
     category: 'football',
     difficulty: 3,
