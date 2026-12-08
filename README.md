@@ -63,6 +63,22 @@ pnpm --filter @anqa/api admin schedule clear 2026-12-20       # future days only
 
 Until V1.C content lands, two dev-only flags (refused with `NODE_ENV=production`) let the 7 V0 prompts through: `approve --allow-short-list` waives the 30-answer minimum for `CLOSED_LIST` prompts, and `schedule --allow-partial` writes the days it can fill (it still exits 1 and warns).
 
+### Redis (V1.4)
+
+Live answer counts and the score distribution live in [Upstash](https://upstash.com) Redis (free tier). Put the database's TCP URL (`rediss://default:…@….upstash.io:6379`, not the `redis-cli` command) in `REDIS_URL`. Counts are flushed to Postgres (`AnswerCount`) every 60 s and on shutdown; if Redis loses its data, counts are rebuilt from Postgres. Without `REDIS_URL` the dev API keeps counts in memory (refused in production). The Redis integration tests (`apps/api/src/db/redis-counters.test.ts`) run when `REDIS_URL` is set, under a throwaway `test:` key prefix.
+
+### Priors (V1.4)
+
+Cold-start priors (§8.4) are hand estimates for now (no LLM in V1):
+
+```sh
+pnpm --filter @anqa/api priors check                  # answers without a prior, prompts summing above 1
+pnpm --filter @anqa/api priors export priors.csv      # UTF-8 CSV: slug, matchKey, display, priorShare
+pnpm --filter @anqa/api priors import priors.csv [--normalize]
+```
+
+Priors of `USED` and `RETIRED` prompts are frozen. The API picks up changes within 60 s.
+
 ## Game notes
 
 - The API serves the `DailySet` scheduled for today (`admin schedule`); with none, `/today` and `/run/start` answer 503 and the web app says to come back later. Runs, answers and counts live in Postgres (counts move to Redis in V1.4).

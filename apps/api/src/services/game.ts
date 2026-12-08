@@ -6,11 +6,9 @@ import {
   dayKey,
   findCorrection,
   hasLetters,
-  histogram,
   matchesLetterRule,
   nextResetAt,
   normalizeAnswer,
-  percentileBetterThan,
   pointsFor,
   tierForShare,
   type AnswerRequest,
@@ -23,6 +21,7 @@ import {
 } from '@anqa/shared';
 import type { Config } from '../config';
 import { signReceipt } from '../lib/receipt';
+import { percentileFrom, type Counters } from './counters';
 import type {
   Canonical,
   DayContent,
@@ -60,7 +59,10 @@ interface Day {
   prompts: PromptIndex[];
 }
 
-/** Daily-run engine (§7, §8.7). State lives in the GameStore; this class holds only a day cache. */
+/**
+ * Daily-run engine (§7, §8.5, §8.7). Runs live in the GameStore and counts in Counters; this
+ * class holds only a day cache.
+ */
 export class GameService {
   private cache: { date: string; loadedAt: number; day: Day | null } | undefined;
   private readonly bannedKeys: Set<string>;
@@ -68,6 +70,7 @@ export class GameService {
   constructor(
     private readonly config: Config,
     private readonly store: GameStore,
+    private readonly counters: Counters,
     private readonly now: () => number = Date.now,
   ) {
     this.bannedKeys = new Set(
@@ -155,26 +158,35 @@ export class GameService {
 
     const at = new Date(this.now());
     const limitMs = (this.config.promptSeconds + this.config.graceSeconds) * 1000;
-    const priorShare = canonical.priorShare;
-    const result = await this.store.accept(
-      {
-        runId: run.id,
-        dailySetId: run.dailySetId,
-        position: req.n,
-        canonicalId: canonical.id,
-        rawInput: req.input,
-        at,
-        shownAfter: new Date(at.getTime() - limitMs),
-      },
-      (count, total) => {
-        const tier = tierForShare(
-          blendedShare({ count, total, priorShare, priorWeight: this.config.priorWeight }),
-        );
-        return { tier, points: pointsFor(tier) };
-      },
-    );
+    const claimed = await this.store.claim({
+      runId: run.id,
+      position: req.n,
+      canonicalId: canonical.id,
+      rawInput: req.input,
+      at,
+      shownAfter: new Date(at.getTime() - limitMs),
+    });
     // Lost a race with another request for the same prompt (or the deadline passed meanwhile).
-    if (!result) throw new GameError(409, 'prompt already answered');
+    if (!claimed) throw new GameError(409, 'prompt already answered');
+    let counted;
+    try {
+      counted = await this.counters.increment(run.dailySetId, req.n, canonical.id);
+    } catch (err) {
+      // Nothing was counted: free the prompt so the player can retry within the timer.
+      await this.store.release(run.id, req.n);
+      throw err;
+    }
+    // Increment first, then score (§8.5).
+    const tier = tierForShare(
+      blendedShare({
+        count: counted.count,
+        total: counted.total,
+        priorShare: canonical.priorShare,
+        priorWeight: this.config.priorWeight,
+      }),
+    );
+    const result = { tier, points: pointsFor(tier) };
+    await this.store.settle(run.id, req.n, result.tier, result.points);
     return {
       status: 'accepted',
       display: canonical.display,
@@ -195,11 +207,13 @@ export class GameService {
       run.finishedAt === null
         ? await this.store.finishRun(run.id, total, new Date(this.now()))
         : run.score;
-    const scores = await this.store.finishedScores(run.dailySetId);
+    // Idempotent: repeating it after a failed attempt never counts the run twice.
+    await this.counters.addScore(run.dailySetId, run.id, score);
+    const stats = await this.counters.scoreStats(run.dailySetId, score);
     const perPrompt = await Promise.all(
       run.slots.map(async (s) => {
         const prompt = day.prompts[s.position - 1]!;
-        const counts = await this.store.counts(run.dailySetId, s.position);
+        const counts = await this.counters.counts(run.dailySetId, s.position);
         const canonical = s.canonicalId ? prompt.byId.get(s.canonicalId) : undefined;
         return {
           position: s.position,
@@ -216,9 +230,9 @@ export class GameService {
       dayNumber: day.content.dayNumber,
       score,
       band: bandForScore(score),
-      percentile: percentileBetterThan(score, scores),
-      histogram: histogram(scores),
-      sample: scores.length,
+      percentile: percentileFrom(stats),
+      histogram: stats.histogram,
+      sample: stats.sample,
       perPrompt,
       receipt: this.receipt(day, run, 0, score),
     };
@@ -277,7 +291,7 @@ export class GameService {
     const { answers } = prompt.content;
     const needsCounts = answers.some((a) => a.priorShare === undefined);
     const counts = needsCounts
-      ? (await this.store.counts(day.content.dailySetId, prompt.content.position)).byCanonical
+      ? (await this.counters.counts(day.content.dailySetId, prompt.content.position)).byCanonical
       : new Map<string, number>();
     const popularity = (c: Canonical) => (counts.get(c.id) ?? 0) + (c.priorShare ?? 0) * 1000;
     return answers

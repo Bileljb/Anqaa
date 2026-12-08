@@ -2,14 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { SeedPrompt } from '@anqa/content';
 import { dayNumberFor, type TierId } from '@anqa/shared';
 import { toSeedRows } from '../db/seed-data';
-import type {
-  AcceptInput,
-  DayContent,
-  GameStore,
-  PromptCounts,
-  PromptContent,
-  RunState,
-} from './store';
+import type { ClaimInput, DayContent, GameStore, PromptContent, RunState } from './store';
 
 /** Day content built from seed prompts, as `db:seed` + `admin schedule` would store it. */
 export function dayFromSeeds(
@@ -44,7 +37,8 @@ export function dayFromSeeds(
 /** In-memory GameStore for tests. `days` maps a date to its set; dates without one have no set. */
 export class MemoryStore implements GameStore {
   private readonly runs = new Map<string, RunState>();
-  private readonly counters = new Map<string, Map<string, number>>();
+  /** Prompts claimed by an answer in flight, as `runId|position`. */
+  private readonly claimed = new Set<string>();
 
   constructor(private readonly days: (date: string) => DayContent | null) {}
 
@@ -84,32 +78,33 @@ export class MemoryStore implements GameStore {
     return slot.shownAt;
   }
 
-  async accept(
-    input: AcceptInput,
-    score: (count: number, total: number) => { tier: TierId; points: number },
-  ) {
+  async claim(input: ClaimInput): Promise<boolean> {
     const slot = this.slot(input.runId, input.position);
-    if (slot.tier !== null || slot.shownAt === null || slot.shownAt < input.shownAfter) return null;
-    const run = this.runs.get(input.runId)!;
-    const counter = this.counter(run.dailySetId, input.position);
-    const count = (counter.get(input.canonicalId) ?? 0) + 1;
-    counter.set(input.canonicalId, count);
-    const total = [...counter.values()].reduce((a, b) => a + b, 0);
-    const result = score(count, total);
-    Object.assign(slot, { ...result, canonicalId: input.canonicalId });
-    return { ...result, count };
+    const key = `${input.runId}|${input.position}`;
+    if (slot.tier !== null || this.claimed.has(key)) return false;
+    if (slot.shownAt === null || slot.shownAt < input.shownAfter) return false;
+    this.claimed.add(key);
+    slot.canonicalId = input.canonicalId;
+    return true;
+  }
+
+  async settle(runId: string, position: number, tier: TierId, points: number): Promise<void> {
+    this.claimed.delete(`${runId}|${position}`);
+    Object.assign(this.slot(runId, position), { tier, points });
+  }
+
+  async release(runId: string, position: number): Promise<void> {
+    this.claimed.delete(`${runId}|${position}`);
+    this.slot(runId, position).canonicalId = null;
   }
 
   async timeout(runId: string, positions: number[]): Promise<void> {
     for (const p of positions) {
       const slot = this.slot(runId, p);
-      if (slot.tier === null) Object.assign(slot, { tier: 'timeout', points: 0 });
+      this.claimed.delete(`${runId}|${p}`);
+      if (slot.tier === null)
+        Object.assign(slot, { tier: 'timeout', points: 0, canonicalId: null });
     }
-  }
-
-  async counts(dailySetId: string, position: number): Promise<PromptCounts> {
-    const byCanonical = new Map(this.counter(dailySetId, position));
-    return { byCanonical, total: [...byCanonical.values()].reduce((a, b) => a + b, 0) };
   }
 
   async finishRun(runId: string, score: number, at: Date): Promise<number> {
@@ -118,23 +113,10 @@ export class MemoryStore implements GameStore {
     return run.score;
   }
 
-  async finishedScores(dailySetId: string): Promise<number[]> {
-    return [...this.runs.values()]
-      .filter((r) => r.dailySetId === dailySetId && r.finishedAt !== null)
-      .map((r) => r.score);
-  }
-
   private slot(runId: string, position: number) {
     const slot = this.runs.get(runId)?.slots[position - 1];
     if (!slot) throw new Error(`no slot ${runId}/${position}`);
     return slot;
-  }
-
-  private counter(dailySetId: string, position: number): Map<string, number> {
-    const key = `${dailySetId}:${position}`;
-    let c = this.counters.get(key);
-    if (!c) this.counters.set(key, (c = new Map()));
-    return c;
   }
 }
 

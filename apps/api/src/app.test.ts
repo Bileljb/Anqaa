@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import { checkConfig, loadConfig } from './config';
 import { GameService } from './services/game';
+import { MemoryCounters } from './services/counters';
 import { dayFromSeeds, MemoryStore } from './services/memory-store';
 
 const config = loadConfig({});
@@ -12,7 +13,7 @@ checkConfig(config, {});
 const store = new MemoryStore((date) => dayFromSeeds(date, config.epochDay, V0_PROMPTS));
 // Two seconds per call keeps answers above the 400 ms human-cadence floor (§8.7).
 let now = Date.now();
-const app = createApp(new GameService(config, store, () => (now += 2000)));
+const app = createApp(new GameService(config, store, new MemoryCounters(), () => (now += 2000)));
 const PLAYER = '0b6f3c2e-5f0a-4d43-9a43-1f2d1c1e9f10';
 
 describe('HTTP API', () => {

@@ -13,6 +13,8 @@ export interface Config {
   epochDay: string;
   /** HMAC key for receipts (§7). Empty means unset; see checkConfig. */
   receiptSecret: string;
+  /** Redis for live counters (§8.6). Empty: in-memory counters (dev only; see checkConfig). */
+  redisUrl: string;
 }
 
 /** Minimum RECEIPT_SECRET length accepted in production. */
@@ -33,6 +35,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     priorWeight: num(env.PRIOR_WEIGHT, 200),
     epochDay: env.EPOCH_DAY || '2026-12-07',
     receiptSecret: env.RECEIPT_SECRET ?? '',
+    redisUrl: env.REDIS_URL ?? '',
   };
 }
 
@@ -41,11 +44,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
  * missing (a random receipt secret) and returns warnings to log at startup.
  */
 export function checkConfig(config: Config, env: NodeJS.ProcessEnv = process.env): string[] {
-  if (config.receiptSecret.length >= MIN_SECRET_LENGTH) return [];
-  if (env.NODE_ENV === 'production')
-    throw new Error(
-      `RECEIPT_SECRET must be set (at least ${MIN_SECRET_LENGTH} characters) in production`,
+  const production = env.NODE_ENV === 'production';
+  const warnings: string[] = [];
+  if (config.receiptSecret.length < MIN_SECRET_LENGTH) {
+    if (production)
+      throw new Error(
+        `RECEIPT_SECRET must be set (at least ${MIN_SECRET_LENGTH} characters) in production`,
+      );
+    config.receiptSecret = randomBytes(32).toString('base64url');
+    warnings.push(
+      'RECEIPT_SECRET is unset or short: using a random one; receipts break on restart.',
     );
-  config.receiptSecret = randomBytes(32).toString('base64url');
-  return ['RECEIPT_SECRET is unset or short: using a random one; receipts break on restart.'];
+  }
+  if (config.redisUrl === '') {
+    if (production) throw new Error('REDIS_URL must be set in production');
+    warnings.push('REDIS_URL is unset: counts are kept in memory and lost on restart.');
+  }
+  return warnings;
 }

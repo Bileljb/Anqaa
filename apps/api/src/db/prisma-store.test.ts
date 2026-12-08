@@ -8,6 +8,7 @@ import { V0_PROMPTS } from '@anqa/content';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkConfig, loadConfig } from '../config';
 import { loadEnvFiles } from '../env';
+import { MemoryCounters } from '../services/counters';
 import { GameError, GameService } from '../services/game';
 import { createDb, type Db } from './client';
 import { PrismaStore } from './prisma-store';
@@ -29,6 +30,8 @@ describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, ()
   let db: Db;
   let now = Date.parse(`${date}T12:00:00Z`);
   let game: GameService;
+  let store: PrismaStore;
+  const counters = new MemoryCounters();
   let dailySetId = '';
   const promptIds: string[] = [];
   const player = (n: number) => `it-${tag}-player-${n}`;
@@ -51,7 +54,8 @@ describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, ()
       },
     });
     dailySetId = set.id;
-    game = new GameService(config, new PrismaStore(db), () => now);
+    store = new PrismaStore(db);
+    game = new GameService(config, store, counters, () => now);
   }, HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
@@ -96,8 +100,7 @@ describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, ()
     const [a, b] = await Promise.all([playAll(player(1)), playAll(player(2))]);
     expect(a.score).toBeGreaterThan(0);
     expect(b.sample).toBeGreaterThanOrEqual(1);
-    const counts = await db.answerCount.findMany({ where: { dailySetId, position: 1 } });
-    expect(counts.reduce((s, c) => s + c.count, 0)).toBe(2);
+    expect((await counters.counts(dailySetId, 1)).total).toBe(2);
     const again = await game.finish((await game.startRun(player(1))).runId, player(1));
     expect(again.score).toBe(a.score);
     expect(again.sample).toBe(2);
@@ -129,5 +132,35 @@ describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, ()
       where: { runId_position: { runId, position: 1 } },
     });
     expect(row).toMatchObject({ tier: 'timeout', points: 0, canonicalId: null });
+  });
+
+  it('stores durable counts and scores for the Redis counters, never lowering a count', async () => {
+    const [a, b] = ['cid-a', 'cid-b'];
+    await store.saveCounts(
+      dailySetId,
+      7,
+      new Map([
+        [a, 5],
+        [b, 2],
+      ]),
+    );
+    // A stale writer (lower value for a) must not win; b grows.
+    await store.saveCounts(
+      dailySetId,
+      7,
+      new Map([
+        [a, 3],
+        [b, 4],
+      ]),
+    );
+    expect(await store.loadCounts(dailySetId, 7)).toEqual(
+      new Map([
+        [a, 5],
+        [b, 4],
+      ]),
+    );
+    const scores = await store.loadScores(dailySetId);
+    expect(scores.size).toBeGreaterThanOrEqual(2);
+    for (const s of scores.values()) expect(s).toBeGreaterThan(0);
   });
 });

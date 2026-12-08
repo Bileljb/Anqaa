@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { checkConfig, loadConfig } from '../config';
 import { verifyReceipt } from '../lib/receipt';
 import { GameError, GameService } from './game';
+import { MemoryCounters } from './counters';
 import { dayFromSeeds, MemoryStore } from './memory-store';
 
 const T0 = Date.parse('2026-12-07T12:00:00Z');
@@ -13,11 +14,13 @@ checkConfig(config, {});
 
 let now = T0;
 let game: GameService;
+let counters: MemoryCounters;
 
 beforeEach(() => {
   now = T0;
   const store = new MemoryStore((date) => dayFromSeeds(date, config.epochDay, V0_PROMPTS));
-  game = new GameService(config, store, () => now);
+  counters = new MemoryCounters();
+  game = new GameService(config, store, counters, () => now);
 });
 
 /** Shows prompt `n`, then lets a human-like second pass (§8.7 refuses answers under 400 ms). */
@@ -61,7 +64,7 @@ describe('today', () => {
   });
 
   it('answers 503 when no set is scheduled', async () => {
-    game = new GameService(config, new MemoryStore(() => null), () => now);
+    game = new GameService(config, new MemoryStore(() => null), new MemoryCounters(), () => now);
     await expectError(game.today(), 503);
     await expectError(game.startRun(P1), 503);
   });
@@ -275,6 +278,36 @@ describe('validity (§8.3.1: only VALID answers score; anything else is rejected
       status: 'accepted',
       display: 'إل جي',
     });
+  });
+});
+
+describe('live scoring (§8.5, §8.6)', () => {
+  it('frees the prompt when counting fails, so the player can retry', async () => {
+    const { runId } = await game.startRun(P1);
+    await show(runId, P1, 1);
+    const increment = counters.increment.bind(counters);
+    counters.increment = () => Promise.reject(new Error('redis down'));
+    await expect(game.answer(runId, P1, { n: 1, input: 'دبي' })).rejects.toThrow('redis down');
+    counters.increment = increment;
+    expect((await game.answer(runId, P1, { n: 1, input: 'دبي' })).status).toBe('accepted');
+    expect((await counters.counts('set-2026-12-07', 1)).total).toBe(1);
+  });
+
+  it('scores against current counts: a rare answer gets common as players pick it', async () => {
+    // The least likely seeded answer to prompt 1 starts rare (prior blending, PRIOR_WEIGHT=200).
+    const rarest = [...V0_PROMPTS[0]!.answers].sort((a, b) => a.prior - b.prior)[0]!;
+    const first = await answerFirst('early-bird-0000', rarest.display);
+    const points: number[] = [];
+    for (let i = 0; i < 30; i++) {
+      const r = await answerFirst(`crowd-player-${String(i).padStart(4, '0')}`, rarest.display);
+      if (r.status === 'accepted') points.push(r.points);
+    }
+    expect(first).toMatchObject({ status: 'accepted' });
+    expect(points).toHaveLength(30);
+    expect(points.at(-1)).toBe(10);
+    expect(first.status === 'accepted' && first.points).toBeGreaterThan(points.at(-1)!);
+    // Never goes back up while the count only grows.
+    for (let i = 1; i < points.length; i++) expect(points[i]).toBeLessThanOrEqual(points[i - 1]!);
   });
 });
 

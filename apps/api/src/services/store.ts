@@ -49,9 +49,8 @@ export interface RunState {
   slots: SlotState[];
 }
 
-export interface AcceptInput {
+export interface ClaimInput {
   runId: string;
-  dailySetId: string;
   position: number;
   canonicalId: string;
   rawInput: string;
@@ -76,18 +75,16 @@ export interface GameStore {
   /** Sets `shownAt` to `at` unless already set; returns the stored value. */
   markShown(runId: string, position: number, at: Date): Promise<Date>;
   /**
-   * Settles an open, in-time prompt with an accepted answer: increments the answer's count, then
-   * calls `score(count, total)` with the new counts to fix the tier. Returns null (and changes
-   * nothing) if the prompt was already settled or its deadline has passed.
+   * Claims an open, in-time prompt for an accepted answer. Only one request can claim a prompt;
+   * false when it is already settled or claimed, or its deadline has passed. A claimed prompt
+   * must then be settled, or released if counting fails.
    */
-  accept(
-    input: AcceptInput,
-    score: (count: number, total: number) => { tier: TierId; points: number },
-  ): Promise<{ tier: TierId; points: number; count: number } | null>;
-  /** Settles every listed open prompt as a timeout (0 points). */
+  claim(input: ClaimInput): Promise<boolean>;
+  settle(runId: string, position: number, tier: TierId, points: number): Promise<void>;
+  /** Undoes a claim so the player can retry. */
+  release(runId: string, position: number): Promise<void>;
+  /** Settles every listed open (or stuck claimed) prompt as a timeout (0 points). */
   timeout(runId: string, positions: number[], at: Date): Promise<void>;
-  counts(dailySetId: string, position: number): Promise<PromptCounts>;
   /** Sets the final score once; returns the stored score. */
   finishRun(runId: string, score: number, at: Date): Promise<number>;
-  finishedScores(dailySetId: string): Promise<number[]>;
 }

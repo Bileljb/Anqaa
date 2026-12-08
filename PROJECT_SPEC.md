@@ -364,7 +364,7 @@ Never block the player's request on a slow LLM call: use a timeout and fall back
 **Review queue:** log every `INVALID`/`UNCERTAIN` answer with a count in `RejectedAnswer(promptId, key, verdict, source, count, firstSeen, checkedAt)` (§6). An admin view sorted by count lets frequent valid-but-missing answers (regional spellings, dialect words) be promoted to `VALID` `CanonicalAnswer` rows (`source` `ADMIN`) or to `AnswerAlias`. Valid answers will be missing at the start; this queue is how coverage improves.
 
 ### 8.4 Cold start: LLM prior
-Before a set goes live, a script asks the drafting model for the 100 most likely answers per prompt with estimated percentage shares (Arabic + Latin spellings). Store as `priorShare` on `CanonicalAnswer`. Honest limitation: this is an estimate, not data; it only needs to be good enough for the first few hundred players.
+Before a set goes live, a script asks the drafting model for the 100 most likely answers per prompt with estimated percentage shares (Arabic + Latin spellings). Store as `priorShare` on `CanonicalAnswer`. Honest limitation: this is an estimate, not data; it only needs to be good enough for the first few hundred players. (Owner decision 2026-12-08: while V1 has no LLM, `generate-prior.ts` is a CSV export/check/import of hand-estimated priors; the LLM drafting step is added when the LLM is enabled.)
 
 ### 8.5 Rarity → tier
 After accepting an answer, **increment first**, then compute:

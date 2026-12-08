@@ -11,7 +11,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
-    "admin": "tsx src/cli/admin.ts"
+    "admin": "tsx src/cli/admin.ts",
+    "priors": "tsx src/cli/generate-prior.ts"
   },
   "dependencies": {
     "@anqa/content": "workspace:*",
@@ -19,6 +20,7 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "express": "^5.1.0",
+    "ioredis": "5.4.2",
     "pg": "^8.23.1",
     "tsx": "^4.19.2"
   },

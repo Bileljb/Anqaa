@@ -1,8 +1,11 @@
+import { Redis } from 'ioredis';
 import { createApp } from './app';
 import { checkConfig, loadConfig } from './config';
 import { createDb } from './db/client';
 import { PrismaStore } from './db/prisma-store';
+import { RedisCounters } from './db/redis-counters';
 import { loadEnvFiles } from './env';
+import { MemoryCounters } from './services/counters';
 import { GameService } from './services/game';
 
 loadEnvFiles();
@@ -10,7 +13,23 @@ loadEnvFiles();
 const config = loadConfig();
 // Throws (refusing to start) on unsafe production settings.
 for (const warning of checkConfig(config)) console.warn(`WARNING: ${warning}`);
-const app = createApp(new GameService(config, new PrismaStore(createDb())));
-app.listen(config.port, () => {
+const store = new PrismaStore(createDb());
+const counters = config.redisUrl
+  ? new RedisCounters(new Redis(config.redisUrl, { maxRetriesPerRequest: 2 }), store)
+  : new MemoryCounters();
+if (counters instanceof RedisCounters) counters.start();
+
+const app = createApp(new GameService(config, store, counters));
+const server = app.listen(config.port, () => {
   console.log(`anqa api listening on :${config.port} (DAY_TZ=${config.dayTz})`);
 });
+
+// Flush counts still in Redis before exiting (§8.6).
+for (const signal of ['SIGINT', 'SIGTERM'] as const)
+  process.once(signal, () => {
+    server.close();
+    const done = counters instanceof RedisCounters ? counters.stop() : Promise.resolve();
+    done
+      .catch((err: unknown) => console.error('final counter flush failed', err))
+      .finally(() => process.exit(0));
+  });
