@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayKey, dayNumberFor, nextResetAt, tzOffsetMs } from './day';
+import { addDays, dayKey, dayNumberFor, nextResetAt, tzOffsetMs } from './day';
 
 const TZ = 'Asia/Riyadh';
 
@@ -32,5 +32,11 @@ describe('day boundaries (§3.5)', () => {
   it('numbers days from the epoch', () => {
     expect(dayNumberFor('2026-12-07', '2026-12-07')).toBe(1);
     expect(dayNumberFor('2027-01-06', '2026-12-07')).toBe(31);
+  });
+
+  it('adds days across month and year ends', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2027-03-01', -1)).toBe('2027-02-28');
+    expect(addDays('2026-12-08', 13)).toBe('2026-12-21');
   });
 });

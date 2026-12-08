@@ -437,7 +437,7 @@ V1: text string (§3.4) + static OG image. V2: dynamic OG image per score (Sator
 5. **Pre-flight**: generate priors (§8.4) and seed aliases for each scheduled prompt.
 6. **Special calendar**: Ramadan, Eid, football tournaments, national days (respect §10.2).
 7. **Validity source** (§8.3.1): for each prompt, the content script must set `validitySource` and generate its reference list as `VALID` `CanonicalAnswer` rows (`CLOSED_LIST`) or its `entityQuery` (`ENTITY`).
-8. **Approval gate**: "ready" means status `APPROVED`; only `APPROVED` prompts can be scheduled. A prompt cannot move to `APPROVED` if its `validitySource` is not set, or, for `CLOSED_LIST`, if its list has fewer than 30 entries.
+8. **Approval gate**: "ready" means status `APPROVED`; only `APPROVED` prompts can be scheduled. A prompt cannot move to `APPROVED` if its `validitySource` is not set, or, for `CLOSED_LIST`, if its list has fewer than 30 entries. (Owner decision 2026-12-08: until V1.C content lands, the admin CLI has dev-only overrides `approve --allow-short-list` and `schedule --allow-partial`, refused with `NODE_ENV=production`.)
 
 ### 10.4 Sample prompts (Arabic; for seeding — have a native speaker review)
 اذكر مدينة عربية · اذكر نادي كرة قدم عربيًا · اذكر مسلسلًا رمضانيًا · اذكر أكلة شعبية · اذكر شيئًا يأتي في زوجين · اذكر علامة تجارية للهواتف · اذكر تطبيقًا تستخدمه يوميًا · اذكر اسم حيوان يبدأ بحرف الجيم · اذكر عاصمة في آسيا · اذكر شيئًا تجده في المطبخ · اذكر مشروبًا ساخنًا · اذكر لاعب كرة قدم عربيًا

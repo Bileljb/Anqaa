@@ -55,3 +55,8 @@ export function nextResetAt(at: Date, tz: string): Date {
 export function dayNumberFor(key: string, epochKey: string): number {
   return Math.round((keyToUtcMidnight(key) - keyToUtcMidnight(epochKey)) / MS_PER_DAY) + 1;
 }
+
+/** Day key `n` days after `key` (negative `n` goes back). */
+export function addDays(key: string, n: number): string {
+  return new Date(keyToUtcMidnight(key) + n * MS_PER_DAY).toISOString().slice(0, 10);
+}

@@ -43,6 +43,24 @@ pnpm --filter @anqa/api db:seed     # upsert prompts, answers and aliases from p
 
 After changing `schema.prisma`, create a migration with `pnpm --filter @anqa/api db:migrate`. The generated client (`apps/api/generated`) is not committed; `pnpm typecheck` regenerates it.
 
+### Admin CLI (V1.2)
+
+Prompt bank and daily sets (§10.3). Run from the repo root:
+
+```sh
+pnpm --filter @anqa/api admin prompts list [--status APPROVED]
+pnpm --filter @anqa/api admin prompts add prompts.json        # SeedPrompt shape; only DRAFT prompts can change
+pnpm --filter @anqa/api admin prompts approve <slug>...       # DRAFT -> APPROVED behind the §10.3 gate
+pnpm --filter @anqa/api admin prompts retire <slug>...
+pnpm --filter @anqa/api admin schedule                        # fill today + the next 13 days
+pnpm --filter @anqa/api admin schedule show
+pnpm --filter @anqa/api admin schedule clear 2026-12-20       # future days only
+```
+
+`schedule` picks 7 `APPROVED` prompts per day (positions 1–2 easy, 3–5 medium, 6–7 narrow, no category twice), oldest approval first, and marks them `SCHEDULED`. Prompts from finished days become `USED`. If the 14 days cannot all be filled, it exits 1, says why, and schedules nothing.
+
+Until V1.C content lands, two dev-only flags (refused with `NODE_ENV=production`) let the 7 V0 prompts through: `approve --allow-short-list` waives the 30-answer minimum for `CLOSED_LIST` prompts, and `schedule --allow-partial` writes the days it can fill (it still exits 1 and warns).
+
 ## V0 notes
 
 - No validity check yet (V1.11). Only seeded answers and aliases are `VALID` and score; anything else is rejected as «❔ غير معروف» (even real words) and the player can retry until the timer runs out (then 0). One-letter, letter-less or Latin-only inputs under 3 characters are rejected (unless they are a seeded answer, e.g. `LG`). `TRUST_UNSEEN_ANSWERS=true` treats unseen answers as `VALID` for local tier testing only; it logs a warning and is refused with `NODE_ENV=production`.

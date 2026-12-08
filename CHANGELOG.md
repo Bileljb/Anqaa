@@ -3,6 +3,7 @@
 ## Unreleased — V1
 
 - V1.1: Prisma 7 schema (§6) with the pg driver adapter, initial migration, idempotent seed of the prompt bank from `packages/content` (prompts by slug, answers, aliases; new prompts start as DRAFT). Seed prompts now declare `validitySource`. Verified on Neon (Frankfurt): 7 prompts, 120 answers, 211 aliases.
+- V1.2: admin CLI (`pnpm --filter @anqa/api admin`): list/add/approve/retire prompts with the §10.3 approval gate, `schedule` (14-day look-ahead, §10.1 difficulty mix, no repeated category, fails loudly with the reason), `schedule show`/`clear`, past prompts marked `USED`. Dev-only `--allow-short-list` / `--allow-partial` overrides until V1.C content lands. `addDays` in `packages/shared`; seed and `prompts add` share one upsert.
 
 ## V0
 
