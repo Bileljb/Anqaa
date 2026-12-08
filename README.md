@@ -31,7 +31,7 @@ Checks (CI runs the same): `pnpm lint && pnpm typecheck && pnpm test`
 
 ## V0 notes
 
-- No validity check yet (V1.5), so never-seen answers are trusted as valid (`TRUST_UNSEEN_ANSWERS=true`). Set it to `false` to score them as `odd` (15) like V1 will.
+- No validity check yet (V1.11), so never-seen answers are trusted as valid (`TRUST_UNSEEN_ANSWERS=true`). Set it to `false` to score them as `odd` (15) like V1 will.
 - State is in memory: restarting the API wipes today's runs and counts.
 - Prompt priors in `packages/content/src/v0-prompts.ts` are hand estimates and need native-speaker review.
 

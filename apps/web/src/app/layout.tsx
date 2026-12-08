@@ -12,7 +12,7 @@ const cairo = Cairo({
 export const metadata: Metadata = {
   title: { default: `${ar.brand} — ${ar.tagline}`, template: `%s · ${ar.brand}` },
   description: ar.meta.description,
-  // V0 prototype: keep everything out of search until V1.11 (§19.6).
+  // V0 prototype: keep everything out of search until V1.10 (§19.6).
   robots: { index: false, follow: false },
 };
 

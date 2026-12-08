@@ -153,6 +153,8 @@ Environment variables (`.env.example`): `DATABASE_URL`, `REDIS_URL`, `RECEIPT_SE
 ```prisma
 enum PromptStatus { DRAFT APPROVED SCHEDULED USED RETIRED }
 enum Validity { VALID INVALID UNCERTAIN }
+enum ValiditySource { CLOSED_LIST ENTITY OPEN }   // see §8.3.1
+enum AnswerSource { SEED WIKIDATA LLM ADMIN }      // who set a validity verdict
 enum RunMode { DAILY ARCHIVE UNLIMITED PACK PARTY }
 
 model Prompt {
@@ -165,6 +167,8 @@ model Prompt {
   countryTags String[]                    // ISO codes the prompt resonates with: ["EG","SA","TN"]
   difficulty  Int      @default(2)        // 1 broad/easy .. 3 narrow/hard
   letterRule  String?                     // optional: initial letter constraint, e.g. "م"
+  validitySource ValiditySource?          // where VALID comes from (§8.3.1); required before APPROVED (§10.3)
+  entityQuery Json?                       // ENTITY only: Wikidata constraints (occupation, min sitelinks)
   status      PromptStatus @default(DRAFT)
   createdAt   DateTime @default(now())
   dailySlots  DailySetPrompt[]
@@ -187,12 +191,16 @@ model DailySetPrompt {
   @@id([dailySetId, position])
 }
 
+// Per-prompt answers: the reference list (CLOSED_LIST) and every accepted answer.
+// Holds VALID and UNCERTAIN verdicts; INVALID verdicts live in RejectedAnswer (§8.3.1).
 model CanonicalAnswer {
   id         String   @id @default(cuid())
   promptId   String
   display    String                        // shown to players (nice form)
   matchKey   String                        // normalized key (see §8.1)
-  validity   Validity @default(UNCERTAIN)
+  validity   Validity @default(UNCERTAIN)  // VALID or UNCERTAIN only
+  source     AnswerSource                  // who set `validity`
+  checkedAt  DateTime?                     // when `validity` was last decided (LLM cache age)
   priorShare Float?                        // LLM-estimated share, for cold start
   embedding  Unsupported("vector(384)")?   // pgvector, V2+
   createdAt  DateTime @default(now())
@@ -208,6 +216,18 @@ model AnswerAlias {
   canonicalId String
   canonical   CanonicalAnswer @relation(fields: [canonicalId], references: [id])
   @@unique([promptId, aliasKey])
+}
+
+// Review queue (§8.3.1) and INVALID-verdict cache. Kept apart so garbage never becomes a CanonicalAnswer.
+model RejectedAnswer {
+  promptId  String
+  key       String                         // normalized key (§8.1)
+  verdict   Validity                       // INVALID or UNCERTAIN
+  source    AnswerSource
+  count     Int      @default(1)
+  firstSeen DateTime @default(now())
+  checkedAt DateTime?
+  @@id([promptId, key])
 }
 
 // Durable counts, flushed from Redis. Daily counts are frozen per (dailySet, position).
@@ -300,17 +320,49 @@ Latin-script answers (brands like Samsung/سامسونج) are accepted: merge cr
 ### 8.2 Canonicalization pipeline (per submitted answer, per prompt)
 1. `matchKey` exact match against `CanonicalAnswer(promptId, matchKey)` → done.
 2. Alias lookup (prompt-specific, then global) → canonical.
-3. **Fuzzy**: against canonical keys with count ≥ 5: Levenshtein ≤ 1 if key length 4–6, ≤ 2 if ≥ 7 (min length 4). If a candidate exists and `confirmCorrection` is not set → return `{accepted:false, correction}`; the client shows "هل تقصد X؟ اضغط Enter للتأكيد أو عدّل". The timer keeps running.
+3. **Fuzzy**: follow the strict fuzzy rules in §8.3.1 (the single source of truth for distances, length limits and ambiguity). When they yield a candidate and `confirmCorrection` is not set → return `{accepted:false, correction}`; the client shows "هل تقصد X؟ اضغط Enter للتأكيد أو عدّل". The timer keeps running.
 4. **Semantic** (V2): embedding cosine ≥ τ (start 0.88, tune) against existing canonicals of the same prompt → propose alias for admin review; auto-merge only above a high threshold (0.95).
 5. Otherwise create a new `CanonicalAnswer` (validity `UNCERTAIN`) and enqueue a validity check.
 6. If `letterRule` exists, require the first letter of the key to match (after folding).
 
 ### 8.3 Validity check (is this a valid answer for the prompt?)
-- Cache per `(promptId, matchKey)`. On first sight call a small LLM with a strict JSON schema: `{valid: boolean|null, reason: string}`; `null` means unsure.
+- Sources, resolution order, fuzzy rules and the review queue are defined in §8.3.1; this section covers the LLM validator only.
+- Cache per `(promptId, matchKey)`: `VALID`/`UNCERTAIN` verdicts on `CanonicalAnswer` (`validity`, `source`, `checkedAt`), `INVALID` verdicts on `RejectedAnswer` (§6). On a cache miss call a small LLM with a strict JSON schema: `{verdict: "VALID"|"INVALID"|"UNCERTAIN", canonical?: string, reason?: string}`, where `canonical` is the display form the model maps the answer to, if any.
 - Sync with a 1.5 s timeout for the first-ever sighting; otherwise treat as `UNCERTAIN` and resolve async.
-- `INVALID` → respond "غير صالح، حاول مرة أخرى" (no penalty, timer continues). `UNCERTAIN` and rare → tier `odd` (15). `VALID` → normal tiers.
+- `INVALID` → rejected before scoring: respond "غير صالح، حاول مرة أخرى" (no penalty, timer continues). `UNCERTAIN` → tier `odd` (15). Only `VALID` reaches the share-based tiers (§8.5).
 - Cost control: global daily budget cap, per-IP/per-player rate limit, fall back to `UNCERTAIN` when the API is down or over budget, log all LLM decisions for audit.
-- Prompts with a closed list (e.g. "Arab capital cities") can use a **reference list** instead of the LLM.
+- `CLOSED_LIST` and `ENTITY` prompts check their reference source before the LLM (§8.3.1).
+
+#### 8.3.1 Validity sources
+**Principle:** the game never decides what is real by itself. Every prompt declares a validity source type (`Prompt.validitySource`, §6), and an answer is `VALID` only if that source confirms it. A typed name like "Bilel" for "a celebrity starting with B" is never `VALID` unless a source confirms it.
+
+**Source types:**
+
+| Type | Used for | How validity is decided |
+|---|---|---|
+| `CLOSED_LIST` | Closed sets: Arab cities, football clubs, fruits, car brands | Reference list built offline from Wikidata/Wikipedia, using Arabic labels (`ar`) plus aliases (`skos:altLabel`). Stored as `CanonicalAnswer` rows per prompt (`validity` `VALID`, `source` `WIKIDATA` or `SEED`), aliases as `AnswerAlias` |
+| `ENTITY` | People, places, brands: celebrity, athlete, singer, actor | Check against Wikidata using the prompt's `entityQuery`: the item is an instance of human (Q5) with an occupation matching the prompt; it has at least N Wikipedia sitelinks (notability threshold, configurable, default 5); and it has an Arabic or Latin label that starts with the required letter (letter rule applied on the normalized form, §8.1) |
+| `OPEN` | Free-association prompts with no reference source | Cached LLM check plus a dictionary check |
+
+**Resolution order** for each submitted answer, after §8.1 normalization:
+1. Exact match against the prompt's `VALID` `CanonicalAnswer` rows or `AnswerAlias` → `VALID` with a canonical id.
+2. Cached verdict lookup on `(promptId, matchKey)`: an `UNCERTAIN` `CanonicalAnswer` (scores `odd`) or a `RejectedAnswer` with verdict `INVALID` (rejected).
+3. Fuzzy match, using the strict rules below.
+4. Cache miss: call the LLM validator (§8.3), only if the daily budget cap allows. It returns `VALID`, `INVALID` or `UNCERTAIN` as structured JSON; the verdict is cached (`VALID`/`UNCERTAIN` → `CanonicalAnswer` with `source` `LLM` and `checkedAt`; `INVALID` → `RejectedAnswer`).
+5. Budget exhausted or LLM failure → `UNCERTAIN`, which scores as `odd` per §8.5.
+
+Outcome: `INVALID` is rejected before scoring (the player may try again); any other non-`VALID` verdict scores `odd` (15); only `VALID` reaches the share thresholds (§8.5).
+
+Never block the player's request on a slow LLM call: use a timeout and fall back to `UNCERTAIN`.
+
+**Strict fuzzy rules:**
+- No auto-correct when the normalized length is ≤ 3. Length 4–6 allows distance 1; length ≥ 7 allows distance 2.
+- A fuzzy match always shows a "Did you mean X?" confirm step. Never silently substitute.
+- Never fuzzy-match across prompts, and never to an answer that already has more than 1% share unless the player confirms.
+- Reject an answer that fuzzy-matches more than one canonical entry (ambiguous).
+- These rules are a deliberate guard against Krillion's autocorrect exploit, where made-up words get "corrected" into real answers.
+
+**Review queue:** log every `INVALID`/`UNCERTAIN` answer with a count in `RejectedAnswer(promptId, key, verdict, source, count, firstSeen, checkedAt)` (§6). An admin view sorted by count lets frequent valid-but-missing answers (regional spellings, dialect words) be promoted to `VALID` `CanonicalAnswer` rows (`source` `ADMIN`) or to `AnswerAlias`. Valid answers will be missing at the start; this queue is how coverage improves.
 
 ### 8.4 Cold start: LLM prior
 Before a set goes live, a script asks the drafting model for the 100 most likely answers per prompt with estimated percentage shares (Arabic + Latin spellings). Store as `priorShare` on `CanonicalAnswer`. Honest limitation: this is an estimate, not data; it only needs to be good enough for the first few hundred players.
@@ -330,7 +382,9 @@ share = (count(answer) + PRIOR_WEIGHT * priorShare(answer)) / (total + PRIOR_WEI
 | `rare` | 0.25% ≤ share < 1% |
 | `gem` | 0.03% ≤ share < 0.25% and validity `VALID` |
 | `legend` | share < 0.03% and validity `VALID` |
-| `odd` | validity `UNCERTAIN` and (count ≤ 2) |
+| `odd` | any validity other than `VALID` (15 points), regardless of count or share |
+
+Only `VALID` answers reach the share thresholds above. `INVALID` answers are rejected before scoring (§8.3) and never get a tier; every other non-`VALID` answer (`UNCERTAIN`) is `odd`, however many players give it.
 
 Scoring is **live** (against current counts). Archive/Unlimited plays are scored against the *final frozen* daily distribution and never change it.
 
@@ -384,6 +438,8 @@ V1: text string (§3.4) + static OG image. V2: dynamic OG image per score (Sator
 4. **Scheduling**: `scripts/schedule.ts` fills the next 14 days respecting §10.1 mix; fails loudly if fewer than 14 days are scheduled.
 5. **Pre-flight**: generate priors (§8.4) and seed aliases for each scheduled prompt.
 6. **Special calendar**: Ramadan, Eid, football tournaments, national days (respect §10.2).
+7. **Validity source** (§8.3.1): for each prompt, the content script must set `validitySource` and generate its reference list as `VALID` `CanonicalAnswer` rows (`CLOSED_LIST`) or its `entityQuery` (`ENTITY`).
+8. **Approval gate**: "ready" means status `APPROVED`; only `APPROVED` prompts can be scheduled. A prompt cannot move to `APPROVED` if its `validitySource` is not set, or, for `CLOSED_LIST`, if its list has fewer than 30 entries.
 
 ### 10.4 Sample prompts (Arabic; for seeding — have a native speaker review)
 اذكر مدينة عربية · اذكر نادي كرة قدم عربيًا · اذكر مسلسلًا رمضانيًا · اذكر أكلة شعبية · اذكر شيئًا يأتي في زوجين · اذكر علامة تجارية للهواتف · اذكر تطبيقًا تستخدمه يوميًا · اذكر اسم حيوان يبدأ بحرف الجيم · اذكر عاصمة في آسيا · اذكر شيئًا تجده في المطبخ · اذكر مشروبًا ساخنًا · اذكر لاعب كرة قدم عربيًا
@@ -462,16 +518,16 @@ Phases are ordered by dependency. This file deliberately contains **no time or h
 | V1.2 | Daily sets: `schedule.ts` + admin CLI (add/approve/schedule prompts, 14-day look-ahead) |
 | V1.3 | Run API: start/show/answer/finish, **server-side timer**, one-run-per-player, signed receipts |
 | V1.4 | Redis counters + flush job + live tier scoring with prior blending (§8.4–8.6) + `generate-prior.ts` |
-| V1.5 | Validity check (LLM + cache + budget cap + fallback) |
-| V1.6 | Result screen: bell curve + percentile, per-prompt list, post-finish "others chose this"/top-5, WhatsApp/X/Telegram/copy share, static OG image |
-| V1.7 | Streak/played/avg/best (localStorage) + next-set countdown |
-| V1.8 | Protection and caching: Cloudflare, Turnstile on start, rate limits, cache headers on `/today` |
-| V1.9 | Analytics events, privacy page, cookie/consent notice, Sentry |
-| V1.10 | AdSense eligibility prep: About, Contact, Terms pages, original how-to-play content, `ads.txt` placeholder (no ads yet) |
-| V1.11 | SEO foundations (§19): server-rendered/static pages for Home, How to play, About, Contact, Privacy, Terms; `lang`/`dir`, unique titles and descriptions, canonical URLs, Open Graph, `robots.txt`, `sitemap.xml`, Search Console verification |
+| V1.5 | Result screen: bell curve + percentile, per-prompt list, post-finish "others chose this"/top-5, WhatsApp/X/Telegram/copy share, static OG image |
+| V1.6 | Streak/played/avg/best (localStorage) + next-set countdown |
+| V1.7 | Protection and caching: Cloudflare, Turnstile on start, rate limits, cache headers on `/today` |
+| V1.8 | Analytics events, privacy page, cookie/consent notice, Sentry |
+| V1.9 | AdSense eligibility prep: About, Contact, Terms pages, original how-to-play content, `ads.txt` placeholder (no ads yet) |
+| V1.10 | SEO foundations (§19): server-rendered/static pages for Home, How to play, About, Contact, Privacy, Terms; `lang`/`dir`, unique titles and descriptions, canonical URLs, Open Graph, `robots.txt`, `sitemap.xml`, Search Console verification |
+| V1.11 | **Validity pipeline** (§8.3, §8.3.1): `Prompt.validitySource`/`entityQuery`, `CanonicalAnswer.source`/`checkedAt` and the `RejectedAnswer` table (§6); resolution order; strict fuzzy rules; Wikidata import script for `CLOSED_LIST`; LLM validator with verdict cache, daily budget cap, timeout and `UNCERTAIN` fallback; not-`VALID` → `odd` scoring (§8.5); admin review queue |
 | V1.C | **Content**: 60 reviewed prompts + priors + seed aliases |
 
-**Acceptance:** 14 days of sets scheduled ahead; two concurrent test runs behave correctly; an `answer` replayed after the deadline is rejected; the share string renders correctly in WhatsApp (RTL); load test of 100 req/s on `/today` and 50 req/s on `/answer` passes; privacy page live; indexable pages return full HTML without running JavaScript; Lighthouse SEO score ≥ 90; sitemap submitted in Search Console.
+**Acceptance:** 14 days of sets scheduled ahead; two concurrent test runs behave correctly; an `answer` replayed after the deadline is rejected; the share string renders correctly in WhatsApp (RTL); load test of 100 req/s on `/today` and 50 req/s on `/answer` passes; privacy page live; indexable pages return full HTML without running JavaScript; Lighthouse SEO score ≥ 90; sitemap submitted in Search Console; for each of 3 test prompts, a real answer is `VALID`, a made-up word is `INVALID` or `UNCERTAIN` (never above `odd`), and a typo within the fuzzy limits asks for confirmation (V1.11).
 **Gate to V2 (initial targets, not benchmarks):** ≥ 200 daily completions on 7 consecutive days, completion rate ≥ 70% of starts, share-click rate ≥ 10% of completions, D1 retention ≥ 25%. If missed: fix the loop (prompt quality, timer, result screen) before adding features.
 
 ### Phase V2 — Growth and ads
@@ -490,6 +546,7 @@ Phases are ordered by dependency. This file deliberately contains **no time or h
 | V2.9 | **AdSense integration** per §13: reserved slots, placement rules, category blocking, consent integration, Lighthouse check with ads |
 | V2.10 | Dynamic OG image per score (Arabic font, tier, emoji row) |
 | V2.11 | Indexable archive index + per-day pages (ISR) with the day's prompts and, **after the day ends**, frozen top answers; sitemap entries, JSON-LD, prev/next internal links (§19) |
+| V2.12 | `ENTITY` validity checks for person prompts (§8.3.1): instance of human (Q5) with matching occupation, sitelink threshold, letter rule |
 
 **Acceptance:** Ramadan pack playable end to end; admin can schedule prompts and merge aliases without touching the DB; Lighthouse performance ≥ 85 on mobile with ads enabled; past-day pages indexed in Search Console and never expose a live day's answers; ads never appear during timed play or near answer/submit/share buttons; load test 500 req/s on `/answer` with p95 < 250 ms.
 **Gate to V3:** sustained DAU growth, D7 retention ≥ 12–15% (initial target), ad income measurable per country, and the content pipeline keeps at least 14 days of prompts scheduled at all times.
@@ -545,6 +602,19 @@ Phases are ordered by dependency. This file deliberately contains **no time or h
 
 Add a regression file of real tricky inputs collected from playtests; every production bug in canonicalization becomes a fixture.
 
+- **Validity fixtures** (§8.3.1; must pass in the validity resolver tests, V1.11; the `ENTITY` rows from V2.12):
+
+| Case | Prompt (source) | Input | Expected |
+|---|---|---|---|
+| Real celebrity | اذكر لاعب كرة قدم عربيًا (`ENTITY`) | محمد صلاح | `VALID` |
+| First name, not a celebrity | اذكر مشهورًا يبدأ اسمه بحرف السين (`ENTITY`) | سامي | not `VALID` (a given-name item is not Q5): `INVALID` (rejected) or `UNCERTAIN` (`odd`), never above `odd` |
+| Misspelled valid answer | اذكر مدينة عربية (`CLOSED_LIST`) | الاسكندريا | confirm step: «هل تقصد الإسكندرية؟» (key length 8, distance 1) |
+| 3-letter near-miss | اذكر مدينة عربية (`CLOSED_LIST`) | صوز | no auto-correct to صور (length ≤ 3); `INVALID` (rejected) or `UNCERTAIN` (`odd`) |
+| Ambiguous fuzzy match | اذكر مدينة عربية (`CLOSED_LIST`) | طنجا | no correction offered (distance 1 from both طنجة and طنطا); resolution continues to the LLM step: `INVALID` (rejected) or `UNCERTAIN` (`odd`) |
+| LLM timeout | اذكر شيئًا يأتي في زوجين (`OPEN`) | أقراط (unseen; validator mocked to time out) | `UNCERTAIN` → `odd` (15); request not blocked |
+| Regional spelling | اذكر أكلة شعبية (`CLOSED_LIST`, list has فلافل only) | طعمية (LLM unavailable) | `UNCERTAIN` → `odd` (15); `RejectedAnswer` row created/incremented for the review queue |
+| Repeated unverified answer | اذكر أكلة شعبية (`CLOSED_LIST`) | the same `UNCERTAIN` answer from 50 players | every one scores `odd` (15); never a share tier |
+
 ---
 
 ## 16. Metrics
@@ -561,7 +631,8 @@ Initial targets in §14 are sanity-check guesses, not industry benchmarks: repla
 | Virality is luck | Maximize share loop and daily habit; seed through friends, student groups, WhatsApp/Telegram communities, short-video clips of surprising answers; keep cost near zero so you can wait |
 | Content treadmill (49 prompts/week) | Build the pipeline in V1/V2 (§10.3); AI drafts + human review; player suggestions |
 | Arabic NLP quality | Fixture-driven normalization, alias admin, embeddings in V2, human merge queue |
-| LLM cost/latency | Cache by `(prompt, matchKey)`, budget cap, async resolution, closed-list prompts use reference lists |
+| LLM cost/latency | Cache verdicts by `(prompt, matchKey)` (`CanonicalAnswer`/`RejectedAnswer`), daily budget cap, timeout with fallback to `UNCERTAIN` (§8.3.1), async resolution, closed-list prompts use reference lists |
+| Valid answers missing from sources (regional spellings, dialect words, new names) | `RejectedAnswer` review queue sorted by count; promote frequent ones to `VALID` `CanonicalAnswer` rows or aliases (§8.3.1) |
 | Low ad revenue per Arab user | Build reach in Egypt, tune ad layout and content for Gulf audiences; revisit other revenue only if ad income proves insufficient (§13) |
 | AdSense approval or policy trouble (thin content, accidental-click placement, risky categories) | Add About/Contact/Privacy/Terms and real how-to-play content in V1; follow placement rules in §12/§13; review ad reports regularly |
 | Spike takes the site down | Edge caching, stateless API, Redis counters, rate limits, load tests |
@@ -630,7 +701,7 @@ Search Console (indexing coverage, queries, Core Web Vitals), Bing Webmaster Too
 
 ### 19.6 Phase mapping
 - **V0:** use Next.js metadata API from the start; nothing indexable yet.
-- **V1:** V1.11 SEO foundations (static pages, metadata, sitemap, robots, Search Console).
+- **V1:** V1.10 SEO foundations (static pages, metadata, sitemap, robots, Search Console).
 - **V2:** V2.11 archive index + day pages, JSON-LD, dynamic OG images, theme/pack pages, internal linking.
 - **V4:** `hreflang` for French/English, guide content.
 
