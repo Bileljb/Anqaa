@@ -26,23 +26,13 @@ export function blendedShare({ count, total, priorShare, priorWeight }: ShareInp
   return (count + priorWeight * prior) / denominator;
 }
 
-export function tierForShare(share: number): Exclude<TierId, 'odd'> {
+/** Tier for a share. Only VALID answers are scored; everything else is rejected (§8.5). */
+export function tierForShare(share: number): TierId {
   if (share >= SHARE_THRESHOLDS.common) return 'common';
   if (share >= SHARE_THRESHOLDS.familiar) return 'familiar';
   if (share >= SHARE_THRESHOLDS.rare) return 'rare';
   if (share >= SHARE_THRESHOLDS.gem) return 'gem';
   return 'legend';
-}
-
-/**
- * Tier for an accepted (non-INVALID) answer (§8.5): anything not VALID is `odd`, however often
- * it is given; only VALID answers reach the share thresholds.
- */
-export function resolveTier(
-  input: ShareInput & { validity: Exclude<Validity, 'INVALID'> },
-): TierId {
-  if (input.validity !== 'VALID') return 'odd';
-  return tierForShare(blendedShare(input));
 }
 
 export function bandForScore(score: number): BandId {

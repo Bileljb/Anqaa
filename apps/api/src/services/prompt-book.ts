@@ -64,12 +64,12 @@ export class PromptBook {
     return c;
   }
 
-  /** Sets an existing answer's validity to VALID. Returns false if the key is unknown. */
-  promote(key: string): boolean {
+  /** Makes `key` a VALID answer, adding it if the book does not have it yet. */
+  promote(display: string, key: string): Canonical {
     const c = this.lookup(key);
-    if (!c) return false;
+    if (!c) return this.create(display, key, 'VALID');
     c.validity = 'VALID';
-    return true;
+    return c;
   }
 
   count(id: string): number {

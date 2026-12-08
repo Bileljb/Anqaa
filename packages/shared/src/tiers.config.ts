@@ -3,7 +3,7 @@
  * Tier ids are stable in code; display names live in the web app's i18n files.
  */
 
-export const TIER_IDS = ['common', 'familiar', 'rare', 'gem', 'legend', 'odd'] as const;
+export const TIER_IDS = ['common', 'familiar', 'rare', 'gem', 'legend'] as const;
 export type TierId = (typeof TIER_IDS)[number];
 
 export const TIER_POINTS: Readonly<Record<TierId, number>> = {
@@ -12,7 +12,6 @@ export const TIER_POINTS: Readonly<Record<TierId, number>> = {
   rare: 60,
   gem: 85,
   legend: 100,
-  odd: 15,
 };
 
 /** Lower bound (inclusive) of the blended share for each share-based tier. Below `gem` is `legend`. */
@@ -30,7 +29,7 @@ export const PROMPTS_PER_DAY = 7;
 export const MAX_SCORE = PROMPTS_PER_DAY * TIER_POINTS.legend;
 
 /** Final-score bands, ascending by minimum score. Band ids reuse tier ids for naming. */
-export type BandId = Exclude<TierId, 'odd'>;
+export type BandId = TierId;
 export const SCORE_BANDS: ReadonlyArray<{ id: BandId; min: number }> = [
   { id: 'common', min: 0 },
   { id: 'familiar', min: 151 },
@@ -45,7 +44,6 @@ export const TIER_EMOJI: Readonly<Record<TierId, string>> = {
   rare: '🦅',
   gem: '🦚',
   legend: '🔥',
-  odd: '🪶',
 };
 /** Emoji used in the share string for a prompt that timed out. */
 export const TIMEOUT_EMOJI = '⬛';

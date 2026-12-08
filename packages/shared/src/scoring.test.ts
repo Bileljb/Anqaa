@@ -34,13 +34,13 @@ describe('buildShareText', () => {
       title: 'عنقاء',
       dayNumber: 145,
       score: 310,
-      outcomes: ['rare', 'common', 'rare', 'rare', 'familiar', 'timeout', 'odd'],
+      outcomes: ['rare', 'common', 'rare', 'rare', 'familiar', 'timeout', 'gem'],
     });
     const lines = text.split('\n');
     expect(lines).toHaveLength(4);
     expect(lines.every((l) => l === '' || l.startsWith('\u200F'))).toBe(true);
     expect(lines[0]).toBe('\u200Fعنقاء #145 🪶');
     expect(lines[1]).toBe('\u200F310');
-    expect(lines[3]).toBe('\u200F🦅🕊️🦅🦅🐦⬛🪶');
+    expect(lines[3]).toBe('\u200F🦅🕊️🦅🦅🐦⬛🦚');
   });
 });

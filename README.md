@@ -31,7 +31,7 @@ Checks (CI runs the same): `pnpm lint && pnpm typecheck && pnpm test`
 
 ## V0 notes
 
-- No validity check yet (V1.11). Only seeded answers and aliases are `VALID`; anything else scores `odd` (15) however many players give it, and one-letter, letter-less or Latin-only inputs under 3 characters are rejected (unless they are a seeded answer, e.g. `LG`). `TRUST_UNSEEN_ANSWERS=true` treats unseen answers as `VALID` for local tier testing only; it logs a warning and is refused with `NODE_ENV=production`.
+- No validity check yet (V1.11). Only seeded answers and aliases are `VALID` and score; anything else is rejected as «❔ غير معروف» (even real words) and the player can retry until the timer runs out (then 0). One-letter, letter-less or Latin-only inputs under 3 characters are rejected (unless they are a seeded answer, e.g. `LG`). `TRUST_UNSEEN_ANSWERS=true` treats unseen answers as `VALID` for local tier testing only; it logs a warning and is refused with `NODE_ENV=production`.
 - State is in memory: restarting the API wipes today's runs and counts.
 - Prompt priors in `packages/content/src/v0-prompts.ts` are hand estimates and need native-speaker review.
 

@@ -95,7 +95,7 @@ describe('answering', () => {
     const n = V0_PROMPTS.findIndex((p) => p.letterRule) + 1;
     for (let p = 1; p < n; p++) {
       game.showPrompt(runId, P1, p);
-      game.answer(runId, P1, { n: p, input: 'شيء نادر جدا' });
+      game.answer(runId, P1, { n: p, input: V0_PROMPTS[p - 1]!.answers[0]!.display });
     }
     game.showPrompt(runId, P1, n);
     expect(game.answer(runId, P1, { n, input: 'قطة' })).toEqual({
@@ -143,21 +143,39 @@ describe('answering', () => {
   });
 });
 
-describe('validity scoring (§8.5: not VALID → odd, INVALID → rejected)', () => {
-  it('never scores gibberish above 15 points, even when 10 players type it', () => {
+describe('validity (§8.3.1: only VALID answers score; anything else is rejected)', () => {
+  it('never scores gibberish, even when 10 players type it', () => {
     for (const word of ['f', 'j', 'vdq', 'vfqj']) {
       for (let i = 0; i < 10; i++) {
         const r = answerFirst(`gibberish-${word}-${i}`, word);
-        if (word.length < 3) expect(r).toEqual({ status: 'invalid', reason: 'too_short' });
-        else expect(r).toMatchObject({ status: 'accepted', tier: 'odd', points: 15 });
+        const reason = word.length < 3 ? 'too_short' : 'unknown_answer';
+        expect(r).toEqual({ status: 'invalid', reason });
       }
     }
   });
 
-  it('scores an answer outside the seeded list as odd, even at count 100', () => {
+  it('rejects a real answer missing from the list as unknown, even from 100 players', () => {
     for (let i = 0; i < 100; i++) {
-      expect(answerFirst(`player-${i}`, 'شفشاون')).toMatchObject({ tier: 'odd', points: 15 });
+      expect(answerFirst(`player-${i}`, 'شفشاون')).toEqual({
+        status: 'invalid',
+        reason: 'unknown_answer',
+      });
     }
+  });
+
+  it('lets the player retry after an unknown answer, within the timer', () => {
+    const { runId } = game.startRun(P1);
+    game.showPrompt(runId, P1, 1);
+    expect(game.answer(runId, P1, { n: 1, input: 'شفشاون' }).status).toBe('invalid');
+    expect(game.answer(runId, P1, { n: 1, input: 'دبي' })).toMatchObject({ status: 'accepted' });
+  });
+
+  it('scores 0 (timeout) when no answer is accepted before the deadline', () => {
+    const { runId } = game.startRun(P1);
+    game.showPrompt(runId, P1, 1);
+    game.answer(runId, P1, { n: 1, input: 'vdq' });
+    now += 40_000;
+    expect(game.answer(runId, P1, { n: 1, input: 'دبي' })).toEqual({ status: 'timeout' });
   });
 
   it('scores a seeded answer by share', () => {
@@ -185,7 +203,7 @@ describe('validity scoring (§8.5: not VALID → odd, INVALID → rejected)', ()
     const n = V0_PROMPTS.findIndex((p) => p.letterRule) + 1;
     for (let p = 1; p < n; p++) {
       game.showPrompt(runId, P1, p);
-      game.answer(runId, P1, { n: p, input: 'شيء نادر جدا' });
+      game.answer(runId, P1, { n: p, input: V0_PROMPTS[p - 1]!.answers[0]!.display });
     }
     game.showPrompt(runId, P1, n);
     expect(game.answer(runId, P1, { n, input: '٣٠٠' })).toEqual({
@@ -210,7 +228,7 @@ describe('validity scoring (§8.5: not VALID → odd, INVALID → rejected)', ()
     const n = V0_PROMPTS.findIndex((p) => p.slug === 'phone-brand') + 1;
     for (let p = 1; p < n; p++) {
       game.showPrompt(runId, P1, p);
-      game.answer(runId, P1, { n: p, input: 'شيء نادر جدا' });
+      game.answer(runId, P1, { n: p, input: V0_PROMPTS[p - 1]!.answers[0]!.display });
     }
     game.showPrompt(runId, P1, n);
     expect(game.answer(runId, P1, { n, input: 'LG' })).toMatchObject({
@@ -220,7 +238,7 @@ describe('validity scoring (§8.5: not VALID → odd, INVALID → rejected)', ()
   });
 
   it('scores an answer by share once it is promoted to VALID', () => {
-    expect(answerFirst(P1, 'شفشاون')).toMatchObject({ tier: 'odd' });
+    expect(answerFirst(P1, 'شفشاون')).toMatchObject({ reason: 'unknown_answer' });
     expect(game.promoteAnswer(1, 'شفشاون')).toBe(true);
     expect(answerFirst(P2, 'شفشاون')).toMatchObject({ tier: 'rare', points: 60 });
   });

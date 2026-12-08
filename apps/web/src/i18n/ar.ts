@@ -40,6 +40,7 @@ export const ar = {
     no_letters: 'اكتب جوابًا بالحروف.',
     letter_rule: 'الجواب يجب أن يبدأ بالحرف المطلوب.',
     invalid_answer: 'غير صالح، حاول مرة أخرى.',
+    unknown_answer: '❔ غير معروف: لم نتعرّف على هذا الجواب، جرّب غيره.',
   } satisfies Record<InvalidReason, string>,
   tiers: {
     common: { name: 'حمامة', flavor: 'الجواب الذي يخطر على بال الجميع.' },
@@ -47,7 +48,6 @@ export const ar = {
     rare: { name: 'صقر', flavor: 'جواب غير مألوف، أحسنت.' },
     gem: { name: 'نسر', flavor: 'قلّة قليلة فكّرت فيه.' },
     legend: { name: 'عنقاء', flavor: 'لم يخطر على بال أحد تقريبًا!' },
-    odd: { name: 'شارد', flavor: 'جواب غريب… لم نتحقق منه بعد.' },
   } satisfies Record<TierId, { name: string; flavor: string }>,
   results: {
     title: 'نتيجتك اليوم',

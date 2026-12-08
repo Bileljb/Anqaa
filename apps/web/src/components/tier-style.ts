@@ -7,6 +7,5 @@ export const OUTCOME_TEXT: Record<Outcome, string> = {
   rare: 'text-tier-rare',
   gem: 'text-tier-gem',
   legend: 'text-tier-legend',
-  odd: 'text-tier-odd',
   timeout: 'text-ink-soft',
 };

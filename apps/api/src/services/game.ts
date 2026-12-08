@@ -3,6 +3,7 @@ import { BANNED_WORDS, type SeedPrompt } from '@anqa/content';
 import {
   answerShapeProblem,
   bandForScore,
+  blendedShare,
   dayKey,
   dayNumberFor,
   displayForm,
@@ -14,7 +15,7 @@ import {
   normalizeAnswer,
   percentileBetterThan,
   pointsFor,
-  resolveTier,
+  tierForShare,
   type AnswerRequest,
   type AnswerResponse,
   type FinishResponse,
@@ -145,38 +146,38 @@ export class GameService {
       if (correction && !req.confirmCorrection) {
         return { status: 'correction', correction: { display: correction.display } };
       }
-      canonical =
-        correction ??
-        book.create(
-          displayForm(req.input),
-          key,
-          this.config.trustUnseenAnswers ? 'VALID' : 'UNCERTAIN',
-        );
+      if (correction) canonical = correction;
+      // Not in the game's list: rejected even if it is real (§8.3.1). The player may retry.
+      else if (!this.config.trustUnseenAnswers)
+        return { status: 'invalid', reason: 'unknown_answer' };
+      else canonical = book.create(displayForm(req.input), key, 'VALID');
     }
-    if (canonical.validity === 'INVALID') return { status: 'invalid', reason: 'invalid_answer' };
+    if (canonical.validity !== 'VALID') return { status: 'invalid', reason: 'invalid_answer' };
 
     const count = book.increment(canonical.id);
-    const tier = resolveTier({
-      count,
-      total: book.total,
-      priorShare: canonical.priorShare,
-      priorWeight: this.config.priorWeight,
-      validity: canonical.validity,
-    });
+    const tier = tierForShare(
+      blendedShare({
+        count,
+        total: book.total,
+        priorShare: canonical.priorShare,
+        priorWeight: this.config.priorWeight,
+      }),
+    );
     slot.outcome = tier;
     slot.canonicalId = canonical.id;
     return { status: 'accepted', display: canonical.display, tier, points: pointsFor(tier) };
   }
 
   /**
-   * Marks today's answer to prompt `position` as VALID, as an admin would from the review queue
-   * (§8.3.1). V0 has no admin route; this is the engine hook V1 will expose.
+   * Adds `input` to today's list for prompt `position` as VALID, as an admin would from the review
+   * queue (§8.3.1). V0 has no admin route; this is the engine hook V1 will expose.
    */
   promoteAnswer(position: number, input: string): boolean {
     const normalized = normalizeAnswer(input);
     const book = this.day().books[position - 1];
     if (!normalized.ok || !book) return false;
-    return book.promote(normalized.key);
+    book.promote(displayForm(input), normalized.key);
+    return true;
   }
 
   finish(runId: string, playerId: string): FinishResponse {

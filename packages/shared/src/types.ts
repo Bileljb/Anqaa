@@ -50,7 +50,8 @@ export type InvalidReason =
   | 'too_short'
   | 'no_letters'
   | 'letter_rule'
-  | 'invalid_answer';
+  | 'invalid_answer'
+  | 'unknown_answer';
 
 export type AnswerResponse =
   | { status: 'invalid'; reason: InvalidReason }

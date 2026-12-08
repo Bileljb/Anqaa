@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandForScore, blendedShare, resolveTier, tierForShare } from './tiers';
+import { bandForScore, blendedShare, tierForShare } from './tiers';
 import { MAX_SCORE, TIER_POINTS } from './tiers.config';
 
 describe('tier table (§3.2)', () => {
@@ -10,7 +10,6 @@ describe('tier table (§3.2)', () => {
       rare: 60,
       gem: 85,
       legend: 100,
-      odd: 15,
     });
     expect(MAX_SCORE).toBe(700);
   });
@@ -49,24 +48,16 @@ describe('tierForShare (§8.5 thresholds)', () => {
   });
 });
 
-describe('resolveTier', () => {
+describe('tierForShare(blendedShare(...))', () => {
   const base = { total: 100_000, priorWeight: 200 };
 
-  it.each([1, 2, 3, 100, 20_000, 100_000])(
-    'gives odd to an UNCERTAIN answer seen %i times, whatever its share',
-    (count) => {
-      expect(resolveTier({ ...base, count, validity: 'UNCERTAIN' })).toBe('odd');
-      expect(resolveTier({ ...base, count, priorShare: 0.5, validity: 'UNCERTAIN' })).toBe('odd');
-    },
-  );
-
-  it('lets VALID rare answers reach legend', () => {
-    expect(resolveTier({ ...base, count: 1, validity: 'VALID' })).toBe('legend');
+  it('lets a rare answer reach legend', () => {
+    expect(tierForShare(blendedShare({ ...base, count: 1 }))).toBe('legend');
   });
 
-  it('scores VALID answers by share', () => {
-    expect(resolveTier({ ...base, count: 20_000, validity: 'VALID' })).toBe('common');
-    expect(resolveTier({ ...base, count: 2_000, validity: 'VALID' })).toBe('familiar');
+  it('scores by share', () => {
+    expect(tierForShare(blendedShare({ ...base, count: 20_000 }))).toBe('common');
+    expect(tierForShare(blendedShare({ ...base, count: 2_000 }))).toBe('familiar');
   });
 });
 
