@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Source of truth: [PROJECT_SPEC.md](PROJECT_SPEC.md). Current phase: **V0 (prototype)**.
+Source of truth: [PROJECT_SPEC.md](PROJECT_SPEC.md). Current phase: **V1 (public MVP)**. The V0.7 playtest gate was overridden by the owner on 2026-12-08.
 
 ## Working agreement (from PROJECT_SPEC §0)
 

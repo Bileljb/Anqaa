@@ -522,7 +522,7 @@ Phases are ordered by dependency. This file deliberately contains **no time or h
 | V1.8 | Analytics events, privacy page, cookie/consent notice, Sentry |
 | V1.9 | AdSense eligibility prep: About, Contact, Terms pages, original how-to-play content, `ads.txt` placeholder (no ads yet) |
 | V1.10 | SEO foundations (§19): server-rendered/static pages for Home, How to play, About, Contact, Privacy, Terms; `lang`/`dir`, unique titles and descriptions, canonical URLs, Open Graph, `robots.txt`, `sitemap.xml`, Search Console verification |
-| V1.11 | **Validity pipeline** (§8.3, §8.3.1): `Prompt.validitySource`/`entityQuery`, `CanonicalAnswer.source`/`checkedAt` and the `RejectedAnswer` table (§6); resolution order; strict fuzzy rules; Wikidata import script for `CLOSED_LIST`; LLM validator with verdict cache, daily budget cap, timeout and `UNCERTAIN` fallback; non-`VALID` answers rejected as unknown (§8.3.1, §8.5); admin review queue |
+| V1.11 | **Validity pipeline** (§8.3, §8.3.1): `Prompt.validitySource`/`entityQuery`, `CanonicalAnswer.source`/`checkedAt` and the `RejectedAnswer` table (§6); resolution order; strict fuzzy rules; Wikidata import script for `CLOSED_LIST`; LLM validator with verdict cache, daily budget cap, timeout and `UNCERTAIN` fallback (**deferred** by owner decision 2026-12-08: V1 ships without the LLM step, so a cache miss goes straight to `UNCERTAIN`, rejected as unknown); non-`VALID` answers rejected as unknown (§8.3.1, §8.5); admin review queue |
 | V1.C | **Content**: 60 reviewed prompts + priors + seed aliases |
 
 **Acceptance:** 14 days of sets scheduled ahead; two concurrent test runs behave correctly; an `answer` replayed after the deadline is rejected; the share string renders correctly in WhatsApp (RTL); load test of 100 req/s on `/today` and 50 req/s on `/answer` passes; privacy page live; indexable pages return full HTML without running JavaScript; Lighthouse SEO score ≥ 90; sitemap submitted in Search Console; for each of 3 test prompts, a real answer is `VALID`, a made-up word is rejected (`INVALID` or `UNCERTAIN`, never scored), and a typo within the fuzzy limits asks for confirmation (V1.11).
@@ -647,9 +647,9 @@ Initial targets in §14 are sanity-check guesses, not industry benchmarks: repla
 3. **Prompt timer** [30 s; test 25/30/40 later].
 4. **Daily reset** [midnight `Asia/Riyadh` = 21:00 UTC].
 5. **UI language at launch** [Arabic only; add French/English in V4].
-6. **LLM provider and monthly budget** [Anthropic API; small model for validity, stronger for drafting; cap at a number you choose].
-7. **Hosting accounts** [Cloudflare + Vercel/Pages + Fly/Render + Neon/Supabase + Upstash].
-8. **Analytics choice** [Plausible/Umami unless you want GA4].
+6. **LLM provider and monthly budget** [DECIDED 2026-12-08: no LLM in V1. Validity comes from seed lists, Wikidata imports and the admin review queue; revisit before V2. When enabled: Anthropic API, small model for validity, stronger for drafting, with a daily cap].
+7. **Hosting accounts** [DECIDED 2026-12-08: Neon (Postgres) + Upstash (Redis) free tiers, used for development too. Domain, web/API hosting and Cloudflare are decided before V1.7. V0 ran on the owner's PC behind a Cloudflare quick tunnel].
+8. **Analytics choice** [DECIDED 2026-12-08: Umami/Plausible (privacy-friendly), not GA4].
 9. **Who reviews Arabic content** [owner + one native-speaker friend].
 10. **AdSense readiness** [apply once V1 is public with About, Contact, Privacy and Terms pages; ads go live in V2].
 11. **Web framework** [Next.js App Router for SEO; plain Vite only if you accept weak organic search].
