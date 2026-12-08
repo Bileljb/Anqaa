@@ -30,6 +30,7 @@ export const ar = {
     correction: 'هل تقصد «{display}»؟ اضغط إرسال للتأكيد أو عدّل جوابك.',
     points: '+{points}',
     error: 'حدث خطأ في الاتصال. حاول مرة أخرى.',
+    noSet: 'لا يوجد تحدٍّ اليوم بعد. عد بعد قليل.',
     retry: 'إعادة المحاولة',
   },
   invalid: {
@@ -41,6 +42,7 @@ export const ar = {
     letter_rule: 'الجواب يجب أن يبدأ بالحرف المطلوب.',
     invalid_answer: 'غير صالح، حاول مرة أخرى.',
     unknown_answer: '❔ غير معروف: لم نتعرّف على هذا الجواب، جرّب غيره.',
+    too_fast: 'تمهّل قليلًا، ثم أرسل جوابك.',
   } satisfies Record<InvalidReason, string>,
   tiers: {
     common: { name: 'حمامة', flavor: 'الجواب الذي يخطر على بال الجميع.' },

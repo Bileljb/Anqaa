@@ -25,25 +25,26 @@ export function apiRouter(game: GameService): Router {
     res.json({ ok: true });
   });
 
-  r.get('/today', (_req, res) => {
+  r.get('/today', async (_req, res) => {
+    const today = await game.today();
     res.set('Cache-Control', 'public, max-age=30');
-    res.json(game.today());
+    res.json(today);
   });
 
-  r.post('/run/start', (req, res) => {
-    res.json(game.startRun(playerId(req)));
+  r.post('/run/start', async (req, res) => {
+    res.json(await game.startRun(playerId(req)));
   });
 
-  r.post('/run/:id/prompt/:n/show', (req, res) => {
-    res.json(game.showPrompt(req.params.id, playerId(req), Number(req.params.n)));
+  r.post('/run/:id/prompt/:n/show', async (req, res) => {
+    res.json(await game.showPrompt(req.params.id, playerId(req), Number(req.params.n)));
   });
 
-  r.post('/run/:id/answer', (req, res) => {
-    res.json(game.answer(req.params.id, playerId(req), parseAnswer(req.body)));
+  r.post('/run/:id/answer', async (req, res) => {
+    res.json(await game.answer(req.params.id, playerId(req), parseAnswer(req.body)));
   });
 
-  r.post('/run/:id/finish', (req, res) => {
-    res.json(game.finish(req.params.id, playerId(req)));
+  r.post('/run/:id/finish', async (req, res) => {
+    res.json(await game.finish(req.params.id, playerId(req)));
   });
 
   return r;

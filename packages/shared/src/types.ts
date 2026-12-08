@@ -51,12 +51,21 @@ export type InvalidReason =
   | 'no_letters'
   | 'letter_rule'
   | 'invalid_answer'
-  | 'unknown_answer';
+  | 'unknown_answer'
+  /** Sent sooner after the prompt was shown than a person could type (§8.7). */
+  | 'too_fast';
 
 export type AnswerResponse =
   | { status: 'invalid'; reason: InvalidReason }
   | { status: 'correction'; correction: { display: string } }
-  | { status: 'accepted'; display: string; tier: TierId; points: number }
+  | {
+      status: 'accepted';
+      display: string;
+      tier: TierId;
+      points: number;
+      /** Signed receipt for this answer (§7). */
+      receipt: string;
+    }
   | { status: 'timeout' };
 
 export interface PromptResult {
@@ -80,6 +89,8 @@ export interface FinishResponse {
   histogram: number[];
   sample: number;
   perPrompt: PromptResult[];
+  /** Signed receipt for the final score (§7), for shares and leaderboards. */
+  receipt: string;
 }
 
 export interface ApiError {

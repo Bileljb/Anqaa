@@ -3,10 +3,16 @@ import { PLAYER_ID_HEADER } from '@anqa/shared';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from './app';
-import { loadConfig } from './config';
+import { checkConfig, loadConfig } from './config';
 import { GameService } from './services/game';
+import { dayFromSeeds, MemoryStore } from './services/memory-store';
 
-const app = createApp(new GameService(loadConfig({}), V0_PROMPTS));
+const config = loadConfig({});
+checkConfig(config, {});
+const store = new MemoryStore((date) => dayFromSeeds(date, config.epochDay, V0_PROMPTS));
+// Two seconds per call keeps answers above the 400 ms human-cadence floor (§8.7).
+let now = Date.now();
+const app = createApp(new GameService(config, store, () => (now += 2000)));
 const PLAYER = '0b6f3c2e-5f0a-4d43-9a43-1f2d1c1e9f10';
 
 describe('HTTP API', () => {

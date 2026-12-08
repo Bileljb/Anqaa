@@ -41,6 +41,8 @@ pnpm --filter @anqa/api db:deploy   # apply migrations
 pnpm --filter @anqa/api db:seed     # upsert prompts, answers and aliases from packages/content
 ```
 
+The DB integration tests (`apps/api/src/db/prisma-store.test.ts`) run when `TEST_DATABASE_URL` is set: create a `test` branch in Neon, put its direct URL there, and apply migrations to it with `DATABASE_URL=<test url> pnpm --filter @anqa/api db:deploy` if it was branched before the latest migration. They create and delete their own data; CI skips them.
+
 After changing `schema.prisma`, create a migration with `pnpm --filter @anqa/api db:migrate`. The generated client (`apps/api/generated`) is not committed; `pnpm typecheck` regenerates it.
 
 ### Admin CLI (V1.2)
@@ -61,10 +63,11 @@ pnpm --filter @anqa/api admin schedule clear 2026-12-20       # future days only
 
 Until V1.C content lands, two dev-only flags (refused with `NODE_ENV=production`) let the 7 V0 prompts through: `approve --allow-short-list` waives the 30-answer minimum for `CLOSED_LIST` prompts, and `schedule --allow-partial` writes the days it can fill (it still exits 1 and warns).
 
-## V0 notes
+## Game notes
 
-- No validity check yet (V1.11). Only seeded answers and aliases are `VALID` and score; anything else is rejected as «❔ غير معروف» (even real words) and the player can retry until the timer runs out (then 0). One-letter, letter-less or Latin-only inputs under 3 characters are rejected (unless they are a seeded answer, e.g. `LG`). `TRUST_UNSEEN_ANSWERS=true` treats unseen answers as `VALID` for local tier testing only; it logs a warning and is refused with `NODE_ENV=production`.
-- State is in memory: restarting the API wipes today's runs and counts.
+- The API serves the `DailySet` scheduled for today (`admin schedule`); with none, `/today` and `/run/start` answer 503 and the web app says to come back later. Runs, answers and counts live in Postgres (counts move to Redis in V1.4).
+- No validity check yet (V1.11). Only seeded answers and aliases are `VALID` and score; anything else is rejected as «❔ غير معروف» (even real words) and the player can retry until the timer runs out (then 0). One-letter, letter-less or Latin-only inputs under 3 characters are rejected (unless they are a seeded answer, e.g. `LG`). Answers sent less than 400 ms after the prompt is shown are refused (§8.7).
+- Accepted answers and finished runs carry an HMAC receipt (`RECEIPT_SECRET`; a random one with a warning outside production).
 - Prompt priors in `packages/content/src/v0-prompts.ts` are hand estimates and need native-speaker review.
 
 ## Hosting the playtest (V0.6)

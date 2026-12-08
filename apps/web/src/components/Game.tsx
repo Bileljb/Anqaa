@@ -18,6 +18,7 @@ import { Timer } from './Timer';
 type Phase =
   | { kind: 'loading' }
   | { kind: 'error' }
+  | { kind: 'noSet' }
   | { kind: 'prompt'; n: number; text: string; deadlineMs: number; totalMs: number }
   | { kind: 'reveal'; n: number; result: RevealResult }
   | { kind: 'results'; data: FinishResponse };
@@ -75,8 +76,10 @@ export function Game() {
       runId.current = run.runId;
       if (run.finished || run.nextPosition === null) await finish();
       else await showPrompt(run.nextPosition);
-    } catch {
-      fail();
+    } catch (e) {
+      // 503: no set is scheduled for today yet.
+      if (e instanceof ApiError && e.status === 503) setPhase({ kind: 'noSet' });
+      else fail();
     }
   }, [fail, finish, showPrompt]);
 
@@ -151,6 +154,10 @@ export function Game() {
 
   if (phase.kind === 'loading') {
     return <p className="m-auto text-ink-soft">{ar.play.loading}</p>;
+  }
+
+  if (phase.kind === 'noSet') {
+    return <p className="m-auto text-center">{ar.play.noSet}</p>;
   }
 
   if (phase.kind === 'error') {

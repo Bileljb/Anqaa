@@ -1,185 +1,244 @@
 import { V0_PROMPTS } from '@anqa/content';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { loadConfig } from '../config';
+import { checkConfig, loadConfig } from '../config';
+import { verifyReceipt } from '../lib/receipt';
 import { GameError, GameService } from './game';
-import { PromptBook } from './prompt-book';
+import { dayFromSeeds, MemoryStore } from './memory-store';
 
 const T0 = Date.parse('2026-12-07T12:00:00Z');
 const P1 = 'player-one-aaaa';
 const P2 = 'player-two-bbbb';
+const config = loadConfig({});
+checkConfig(config, {});
 
 let now = T0;
 let game: GameService;
 
 beforeEach(() => {
   now = T0;
-  game = new GameService(loadConfig({}), V0_PROMPTS, () => now);
+  const store = new MemoryStore((date) => dayFromSeeds(date, config.epochDay, V0_PROMPTS));
+  game = new GameService(config, store, () => now);
 });
 
+/** Shows prompt `n`, then lets a human-like second pass (§8.7 refuses answers under 400 ms). */
+async function show(runId: string, player: string, n: number) {
+  const r = await game.showPrompt(runId, player, n);
+  now += 1000;
+  return r;
+}
+
 /** Starts a run for `player` and answers prompt 1 with `input`. */
-function answerFirst(player: string, input: string) {
-  const { runId } = game.startRun(player);
-  game.showPrompt(runId, player, 1);
+async function answerFirst(player: string, input: string) {
+  const { runId } = await game.startRun(player);
+  await show(runId, player, 1);
   return game.answer(runId, player, { n: 1, input });
 }
 
-function expectError(fn: () => unknown, status: number) {
-  try {
-    fn();
-  } catch (e) {
-    expect(e).toBeInstanceOf(GameError);
-    expect((e as GameError).status).toBe(status);
-    return;
+/** Answers prompts 1..n-1 with their first seeded answer and shows prompt n. */
+async function advanceTo(runId: string, player: string, n: number) {
+  for (let p = 1; p < n; p++) {
+    await show(runId, player, p);
+    await game.answer(runId, player, { n: p, input: V0_PROMPTS[p - 1]!.answers[0]!.display });
   }
-  throw new Error('expected GameError');
+  await show(runId, player, n);
+}
+
+async function expectError(promise: Promise<unknown>, status: number) {
+  const err = await promise.then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(GameError);
+  expect((err as GameError).status).toBe(status);
 }
 
 describe('today', () => {
-  it('returns the day, reset time and 7 prompts', () => {
-    const t = game.today();
+  it('returns the day, reset time and 7 prompts', async () => {
+    const t = await game.today();
     expect(t).toMatchObject({ date: '2026-12-07', dayNumber: 1, promptSeconds: 30 });
     expect(t.resetsAt).toBe('2026-12-07T21:00:00.000Z');
     expect(t.prompts).toHaveLength(7);
   });
+
+  it('answers 503 when no set is scheduled', async () => {
+    game = new GameService(config, new MemoryStore(() => null), () => now);
+    await expectError(game.today(), 503);
+    await expectError(game.startRun(P1), 503);
+  });
 });
 
 describe('runs', () => {
-  it('returns the same daily run for the same player', () => {
-    const a = game.startRun(P1);
-    const b = game.startRun(P1);
+  it('returns the same daily run for the same player', async () => {
+    const a = await game.startRun(P1);
+    const b = await game.startRun(P1);
     expect(b.runId).toBe(a.runId);
-    expect(game.startRun(P2).runId).not.toBe(a.runId);
+    expect((await game.startRun(P2)).runId).not.toBe(a.runId);
   });
 
-  it('hides runs from other players', () => {
-    const { runId } = game.startRun(P1);
-    expectError(() => game.showPrompt(runId, P2, 1), 404);
+  it('hides runs from other players', async () => {
+    const { runId } = await game.startRun(P1);
+    await expectError(game.showPrompt(runId, P2, 1), 404);
+    await expectError(game.showPrompt('no-such-run', P1, 1), 404);
   });
 
-  it('enforces prompt order', () => {
-    const { runId } = game.startRun(P1);
-    expectError(() => game.showPrompt(runId, P1, 2), 409);
+  it('enforces prompt order', async () => {
+    const { runId } = await game.startRun(P1);
+    await expectError(game.showPrompt(runId, P1, 2), 409);
+    await expectError(game.showPrompt(runId, P1, 8), 400);
   });
 });
 
 describe('answering', () => {
-  it('accepts a seeded answer via alias and scores it', () => {
-    const { runId } = game.startRun(P1);
-    game.showPrompt(runId, P1, 1);
-    now += 2000;
-    const r = game.answer(runId, P1, { n: 1, input: 'cairo' });
-    expect(r).toEqual({ status: 'accepted', display: 'القاهرة', tier: 'common', points: 10 });
+  it('accepts a seeded answer via alias and scores it', async () => {
+    const { runId } = await game.startRun(P1);
+    await show(runId, P1, 1);
+    now += 1000;
+    const r = await game.answer(runId, P1, { n: 1, input: 'cairo' });
+    expect(r).toMatchObject({ status: 'accepted', display: 'القاهرة', tier: 'common', points: 10 });
   });
 
-  it('asks to confirm a typo correction, then accepts it', () => {
-    const { runId } = game.startRun(P1);
-    game.showPrompt(runId, P1, 1);
-    const first = game.answer(runId, P1, { n: 1, input: 'بيروط' });
+  it('signs a receipt for the answer', async () => {
+    const r = await answerFirst(P1, 'القاهرة');
+    if (r.status !== 'accepted') throw new Error('expected accepted');
+    expect(verifyReceipt(r.receipt, config.receiptSecret)).toMatchObject({
+      scope: 'daily',
+      dayNumber: 1,
+      round: 1,
+      playerId: P1,
+      score: 10,
+    });
+  });
+
+  it('refuses answers sent faster than a person could type (§8.7)', async () => {
+    const { runId } = await game.startRun(P1);
+    await game.showPrompt(runId, P1, 1);
+    now += 399;
+    expect(await game.answer(runId, P1, { n: 1, input: 'دبي' })).toEqual({
+      status: 'invalid',
+      reason: 'too_fast',
+    });
+    now += 1;
+    expect((await game.answer(runId, P1, { n: 1, input: 'دبي' })).status).toBe('accepted');
+  });
+
+  it('accepts only one of two answers racing for the same prompt', async () => {
+    const { runId } = await game.startRun(P1);
+    await show(runId, P1, 1);
+    const results = await Promise.allSettled([
+      game.answer(runId, P1, { n: 1, input: 'دبي' }),
+      game.answer(runId, P1, { n: 1, input: 'القاهرة' }),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((r) => r.status === 'rejected');
+    expect((rejected as PromiseRejectedResult).reason).toMatchObject({ status: 409 });
+  });
+
+  it('asks to confirm a typo correction, then accepts it', async () => {
+    const { runId } = await game.startRun(P1);
+    await show(runId, P1, 1);
+    const first = await game.answer(runId, P1, { n: 1, input: 'بيروط' });
     expect(first).toEqual({ status: 'correction', correction: { display: 'بيروت' } });
-    const second = game.answer(runId, P1, { n: 1, input: 'بيروط', confirmCorrection: true });
+    const second = await game.answer(runId, P1, {
+      n: 1,
+      input: 'بيروط',
+      confirmCorrection: true,
+    });
     expect(second).toMatchObject({ status: 'accepted', display: 'بيروت' });
   });
 
-  it('rejects empty input without consuming the prompt', () => {
-    const { runId } = game.startRun(P1);
-    game.showPrompt(runId, P1, 1);
-    expect(game.answer(runId, P1, { n: 1, input: '  ' })).toEqual({
+  it('rejects empty input without consuming the prompt', async () => {
+    const { runId } = await game.startRun(P1);
+    await show(runId, P1, 1);
+    expect(await game.answer(runId, P1, { n: 1, input: '  ' })).toEqual({
       status: 'invalid',
       reason: 'empty',
     });
-    expect(game.answer(runId, P1, { n: 1, input: 'دبي' }).status).toBe('accepted');
+    expect((await game.answer(runId, P1, { n: 1, input: 'دبي' })).status).toBe('accepted');
   });
 
-  it('enforces the letter rule', () => {
-    const { runId } = game.startRun(P1);
+  it('enforces the letter rule', async () => {
+    const { runId } = await game.startRun(P1);
     const n = V0_PROMPTS.findIndex((p) => p.letterRule) + 1;
-    for (let p = 1; p < n; p++) {
-      game.showPrompt(runId, P1, p);
-      game.answer(runId, P1, { n: p, input: V0_PROMPTS[p - 1]!.answers[0]!.display });
-    }
-    game.showPrompt(runId, P1, n);
-    expect(game.answer(runId, P1, { n, input: 'قطة' })).toEqual({
+    await advanceTo(runId, P1, n);
+    expect(await game.answer(runId, P1, { n, input: 'قطة' })).toEqual({
       status: 'invalid',
       reason: 'letter_rule',
     });
-    expect(game.answer(runId, P1, { n, input: 'الجمل' })).toMatchObject({
+    expect(await game.answer(runId, P1, { n, input: 'الجمل' })).toMatchObject({
       status: 'accepted',
       display: 'جمل',
     });
   });
 
-  it('gives a never-seen answer a share tier only when TRUST_UNSEEN_ANSWERS=true', () => {
-    game = new GameService(loadConfig({ TRUST_UNSEEN_ANSWERS: 'true' }), V0_PROMPTS, () => now);
-    expect(answerFirst(P1, 'شفشاون')).toMatchObject({ display: 'شفشاون', tier: 'rare' });
-  });
-
-  it('accepts answers within the grace period and rejects late ones', () => {
-    const { runId } = game.startRun(P1);
-    game.showPrompt(runId, P1, 1);
+  it('accepts answers within the grace period and rejects late ones (replay included)', async () => {
+    const { runId } = await game.startRun(P1);
+    await show(runId, P1, 1);
     now += 32_000;
-    expect(game.answer(runId, P1, { n: 1, input: 'دبي' }).status).toBe('accepted');
+    expect((await game.answer(runId, P1, { n: 1, input: 'دبي' })).status).toBe('accepted');
 
-    game.showPrompt(runId, P1, 2);
-    now += 33_001;
-    expect(game.answer(runId, P1, { n: 2, input: 'كبسة' })).toEqual({ status: 'timeout' });
-    expectError(() => game.answer(runId, P1, { n: 2, input: 'كبسة' }), 409);
+    await show(runId, P1, 2);
+    now += 32_001;
+    expect(await game.answer(runId, P1, { n: 2, input: 'كبسة' })).toEqual({ status: 'timeout' });
+    await expectError(game.answer(runId, P1, { n: 2, input: 'كبسة' }), 409);
   });
 
-  it('forfeits an open prompt when moving on after its deadline', () => {
-    const { runId } = game.startRun(P1);
-    game.showPrompt(runId, P1, 1);
-    now += 29_000;
-    expectError(() => game.showPrompt(runId, P1, 2), 409);
+  it('forfeits an open prompt when moving on after its deadline', async () => {
+    const { runId } = await game.startRun(P1);
+    await show(runId, P1, 1);
+    now += 28_000;
+    await expectError(game.showPrompt(runId, P1, 2), 409);
     now += 1_001;
-    expect(game.showPrompt(runId, P1, 2).position).toBe(2);
-    expectError(() => game.answer(runId, P1, { n: 1, input: 'دبي' }), 409);
+    expect((await game.showPrompt(runId, P1, 2)).position).toBe(2);
+    await expectError(game.answer(runId, P1, { n: 1, input: 'دبي' }), 409);
   });
 
-  it('does not restart the timer when a prompt is shown again', () => {
-    const { runId } = game.startRun(P1);
-    const first = game.showPrompt(runId, P1, 1);
+  it('does not restart the timer when a prompt is shown again', async () => {
+    const { runId } = await game.startRun(P1);
+    const first = await show(runId, P1, 1);
     now += 10_000;
-    expect(game.showPrompt(runId, P1, 1).deadline).toBe(first.deadline);
+    expect((await game.showPrompt(runId, P1, 1)).deadline).toBe(first.deadline);
   });
 });
 
 describe('validity (§8.3.1: only VALID answers score; anything else is rejected)', () => {
-  it('never scores gibberish, even when 10 players type it', () => {
+  it('never scores gibberish, even when 10 players type it', async () => {
     for (const word of ['f', 'j', 'vdq', 'vfqj']) {
       for (let i = 0; i < 10; i++) {
-        const r = answerFirst(`gibberish-${word}-${i}`, word);
+        const r = await answerFirst(`gibberish-${word}-${i}`, word);
         const reason = word.length < 3 ? 'too_short' : 'unknown_answer';
         expect(r).toEqual({ status: 'invalid', reason });
       }
     }
   });
 
-  it('rejects a real answer missing from the list as unknown, even from 100 players', () => {
+  it('rejects a real answer missing from the list as unknown, even from 100 players', async () => {
     for (let i = 0; i < 100; i++) {
-      expect(answerFirst(`player-${i}`, 'شفشاون')).toEqual({
+      expect(await answerFirst(`player-${i}`, 'شفشاون')).toEqual({
         status: 'invalid',
         reason: 'unknown_answer',
       });
     }
   });
 
-  it('lets the player retry after an unknown answer, within the timer', () => {
-    const { runId } = game.startRun(P1);
-    game.showPrompt(runId, P1, 1);
-    expect(game.answer(runId, P1, { n: 1, input: 'شفشاون' }).status).toBe('invalid');
-    expect(game.answer(runId, P1, { n: 1, input: 'دبي' })).toMatchObject({ status: 'accepted' });
+  it('lets the player retry after an unknown answer, within the timer', async () => {
+    const { runId } = await game.startRun(P1);
+    await show(runId, P1, 1);
+    expect((await game.answer(runId, P1, { n: 1, input: 'شفشاون' })).status).toBe('invalid');
+    expect(await game.answer(runId, P1, { n: 1, input: 'دبي' })).toMatchObject({
+      status: 'accepted',
+    });
   });
 
-  it('scores 0 (timeout) when no answer is accepted before the deadline', () => {
-    const { runId } = game.startRun(P1);
-    game.showPrompt(runId, P1, 1);
-    game.answer(runId, P1, { n: 1, input: 'vdq' });
+  it('scores 0 (timeout) when no answer is accepted before the deadline', async () => {
+    const { runId } = await game.startRun(P1);
+    await show(runId, P1, 1);
+    await game.answer(runId, P1, { n: 1, input: 'vdq' });
     now += 40_000;
-    expect(game.answer(runId, P1, { n: 1, input: 'دبي' })).toEqual({ status: 'timeout' });
+    expect(await game.answer(runId, P1, { n: 1, input: 'دبي' })).toEqual({ status: 'timeout' });
   });
 
-  it('scores a seeded answer by share', () => {
-    expect(answerFirst(P1, 'القاهرة')).toMatchObject({ tier: 'common', points: 10 });
+  it('scores a seeded answer by share', async () => {
+    expect(await answerFirst(P1, 'القاهرة')).toMatchObject({ tier: 'common', points: 10 });
   });
 
   it.each([
@@ -191,110 +250,91 @@ describe('validity (§8.3.1: only VALID answers score; anything else is rejected
     ['123', 'no_letters'],
     ['٣٠٠', 'no_letters'],
     ['😀 123', 'no_letters'],
-  ] as const)('rejects %s (%s) without scoring or consuming the prompt', (input, reason) => {
-    const { runId } = game.startRun(P1);
-    game.showPrompt(runId, P1, 1);
-    expect(game.answer(runId, P1, { n: 1, input })).toEqual({ status: 'invalid', reason });
-    expect(game.answer(runId, P1, { n: 1, input: 'دبي' }).status).toBe('accepted');
+  ] as const)('rejects %s (%s) without scoring or consuming the prompt', async (input, reason) => {
+    const { runId } = await game.startRun(P1);
+    await show(runId, P1, 1);
+    expect(await game.answer(runId, P1, { n: 1, input })).toEqual({ status: 'invalid', reason });
+    expect((await game.answer(runId, P1, { n: 1, input: 'دبي' })).status).toBe('accepted');
   });
 
-  it('rejects letter-less input before the letter rule and the lookup', () => {
-    const { runId } = game.startRun(P1);
+  it('rejects letter-less input before the letter rule and the lookup', async () => {
+    const { runId } = await game.startRun(P1);
     const n = V0_PROMPTS.findIndex((p) => p.letterRule) + 1;
-    for (let p = 1; p < n; p++) {
-      game.showPrompt(runId, P1, p);
-      game.answer(runId, P1, { n: p, input: V0_PROMPTS[p - 1]!.answers[0]!.display });
-    }
-    game.showPrompt(runId, P1, n);
-    expect(game.answer(runId, P1, { n, input: '٣٠٠' })).toEqual({
+    await advanceTo(runId, P1, n);
+    expect(await game.answer(runId, P1, { n, input: '٣٠٠' })).toEqual({
       status: 'invalid',
       reason: 'no_letters',
     });
   });
 
-  it('refuses to seed an answer or alias with no letters (it could never match)', () => {
-    const base = V0_PROMPTS[0]!;
-    expect(() => new PromptBook({ ...base, answers: [{ display: '٣٠٠', prior: 0.1 }] }, 1)).toThrow(
-      /no letters/,
-    );
-    expect(
-      () =>
-        new PromptBook({ ...base, answers: [{ display: 'دبي', prior: 0.1, aliases: ['123'] }] }, 1),
-    ).toThrow(/no letters/);
-  });
-
-  it('accepts a short answer that is in the seeded list (lg)', () => {
-    const { runId } = game.startRun(P1);
+  it('accepts a short answer that is in the seeded list (lg)', async () => {
+    const { runId } = await game.startRun(P1);
     const n = V0_PROMPTS.findIndex((p) => p.slug === 'phone-brand') + 1;
-    for (let p = 1; p < n; p++) {
-      game.showPrompt(runId, P1, p);
-      game.answer(runId, P1, { n: p, input: V0_PROMPTS[p - 1]!.answers[0]!.display });
-    }
-    game.showPrompt(runId, P1, n);
-    expect(game.answer(runId, P1, { n, input: 'LG' })).toMatchObject({
+    await advanceTo(runId, P1, n);
+    expect(await game.answer(runId, P1, { n, input: 'LG' })).toMatchObject({
       status: 'accepted',
       display: 'إل جي',
     });
   });
-
-  it('scores an answer by share once it is promoted to VALID', () => {
-    expect(answerFirst(P1, 'شفشاون')).toMatchObject({ reason: 'unknown_answer' });
-    expect(game.promoteAnswer(1, 'شفشاون')).toBe(true);
-    expect(answerFirst(P2, 'شفشاون')).toMatchObject({ tier: 'rare', points: 60 });
-  });
 });
 
 describe('finish', () => {
-  function playAll(player: string, inputs: string[]) {
-    const { runId } = game.startRun(player);
-    inputs.forEach((input, i) => {
-      game.showPrompt(runId, player, i + 1);
-      const r = game.answer(runId, player, { n: i + 1, input });
+  async function playAll(player: string, inputs: string[]) {
+    const { runId } = await game.startRun(player);
+    for (const [i, input] of inputs.entries()) {
+      await show(runId, player, i + 1);
+      const r = await game.answer(runId, player, { n: i + 1, input });
       if (r.status === 'correction')
-        game.answer(runId, player, { n: i + 1, input, confirmCorrection: true });
-    });
+        await game.answer(runId, player, { n: i + 1, input, confirmCorrection: true });
+    }
     return runId;
   }
 
   const answers = ['القاهرة', 'كشري', 'جوارب', 'سامسونج', 'شاي', 'جمل', 'محمد صلاح'];
 
-  it('refuses to finish an incomplete run', () => {
-    const { runId } = game.startRun(P1);
-    expectError(() => game.finish(runId, P1), 409);
+  it('refuses to finish an incomplete run', async () => {
+    const { runId } = await game.startRun(P1);
+    await expectError(game.finish(runId, P1), 409);
   });
 
-  it('times out the last open prompt once its deadline passed', () => {
-    const runId = playAll(P1, answers.slice(0, 6));
-    game.showPrompt(runId, P1, 7);
+  it('times out the last open prompt once its deadline passed', async () => {
+    const runId = await playAll(P1, answers.slice(0, 6));
+    await show(runId, P1, 7);
     now += 40_000;
-    const f = game.finish(runId, P1);
+    const f = await game.finish(runId, P1);
     expect(f.perPrompt[6]).toMatchObject({ outcome: 'timeout', points: 0, display: null });
   });
 
-  it('computes score, band, histogram, others and top 5', () => {
-    playAll(P1, answers);
-    const runId = playAll(P2, answers);
-    const f = game.finish(runId, P2);
+  it('computes score, band, histogram, others, top 5 and a signed receipt', async () => {
+    await playAll(P1, answers);
+    const runId = await playAll(P2, answers);
+    const f = await game.finish(runId, P2);
     expect(f.score).toBe(70);
     expect(f.band).toBe('common');
     expect(f.sample).toBe(1);
     expect(f.histogram[2]).toBe(1);
     expect(f.perPrompt[0]).toMatchObject({ display: 'القاهرة', othersCount: 1 });
     expect(f.perPrompt[0]!.top5).toEqual([{ display: 'القاهرة', count: 2 }]);
+    expect(verifyReceipt(f.receipt, config.receiptSecret)).toMatchObject({
+      round: 0,
+      runId,
+      score: 70,
+    });
   });
 
-  it('is idempotent and counts each run once', () => {
-    const runId = playAll(P1, answers);
-    game.finish(runId, P1);
-    expect(game.finish(runId, P1).sample).toBe(1);
-    expect(game.startRun(P1)).toMatchObject({ finished: true, nextPosition: null });
+  it('is idempotent and counts each run once', async () => {
+    const runId = await playAll(P1, answers);
+    await game.finish(runId, P1);
+    expect((await game.finish(runId, P1)).sample).toBe(1);
+    expect(await game.startRun(P1)).toMatchObject({ finished: true, nextPosition: null });
   });
 
-  it('starts a fresh day after the reset', () => {
-    const before = game.startRun(P1).runId;
+  it("starts a fresh day after the reset and hides yesterday's run", async () => {
+    const before = (await game.startRun(P1)).runId;
     now = Date.parse('2026-12-07T21:00:00Z');
-    const after = game.startRun(P1);
+    const after = await game.startRun(P1);
     expect(after.dayNumber).toBe(2);
     expect(after.runId).not.toBe(before);
+    await expectError(game.showPrompt(before, P1, 1), 404);
   });
 });
