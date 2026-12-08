@@ -16,6 +16,8 @@ import { toSeedRows } from './seed-data';
 
 loadEnvFiles();
 const url = process.env['TEST_DATABASE_URL'];
+/** Fixture setup is ~50 round trips, plus a Neon cold start. */
+const HOOK_TIMEOUT_MS = 120_000;
 
 describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, () => {
   const tag = randomUUID().slice(0, 8);
@@ -50,7 +52,7 @@ describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, ()
     });
     dailySetId = set.id;
     game = new GameService(config, new PrismaStore(db), () => now);
-  });
+  }, HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     if (!db) return;
@@ -66,7 +68,7 @@ describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, ()
     await db.canonicalAnswer.deleteMany({ where: { promptId: { in: promptIds } } });
     await db.prompt.deleteMany({ where: { id: { in: promptIds } } });
     await db.$disconnect();
-  });
+  }, HOOK_TIMEOUT_MS);
 
   async function playAll(p: string) {
     const { runId } = await game.startRun(p);
