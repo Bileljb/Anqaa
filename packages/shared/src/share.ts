@@ -19,3 +19,20 @@ export function buildShareText({ title, dayNumber, score, outcomes }: ShareTextI
   const emojis = outcomes.map((o) => (o === 'timeout' ? TIMEOUT_EMOJI : TIER_EMOJI[o])).join('');
   return [`${RLM}${title} #${dayNumber} 🪶`, `${RLM}${score}`, '', `${RLM}${emojis}`].join('\n');
 }
+
+export type ShareTarget = 'whatsapp' | 'telegram' | 'x';
+
+/** Share text with the game link on its own line, as pasted into chats. */
+export function withShareLink(text: string, url: string): string {
+  return `${text}\n\n${url}`;
+}
+
+/** Intent URLs for the share buttons, WhatsApp first (§3.4). */
+export function shareIntentUrls(text: string, url: string): Record<ShareTarget, string> {
+  const full = encodeURIComponent(withShareLink(text, url));
+  return {
+    whatsapp: `https://wa.me/?text=${full}`,
+    telegram: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`,
+    x: `https://x.com/intent/post?text=${full}`,
+  };
+}

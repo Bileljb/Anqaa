@@ -1,9 +1,23 @@
-import { MAX_SCORE, TIER_EMOJI, TIMEOUT_EMOJI, type FinishResponse } from '@anqa/shared';
+import {
+  MAX_SCORE,
+  TIER_EMOJI,
+  TIMEOUT_EMOJI,
+  buildShareText,
+  type FinishResponse,
+} from '@anqa/shared';
 import Link from 'next/link';
 import { fmt, ar } from '@/i18n/ar';
+import { ShareButtons } from './ShareButtons';
 import { OUTCOME_TEXT } from './tier-style';
 
 export function Results({ data }: { data: FinishResponse }) {
+  const shareText = buildShareText({
+    title: ar.brand,
+    dayNumber: data.dayNumber,
+    score: data.score,
+    outcomes: data.perPrompt.map((p) => p.outcome),
+  });
+
   return (
     <div className="flex flex-1 flex-col gap-8">
       <header className="flex flex-col items-center gap-2 text-center">
@@ -18,6 +32,8 @@ export function Results({ data }: { data: FinishResponse }) {
           {fmt(ar.results.band, { name: ar.results.bands[data.band] })}
         </p>
       </header>
+
+      <ShareButtons text={shareText} />
 
       <section>
         <h2 className="mb-3 text-lg font-bold">{ar.results.yourAnswers}</h2>

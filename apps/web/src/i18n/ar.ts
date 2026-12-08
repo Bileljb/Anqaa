@@ -64,6 +64,15 @@ export const ar = {
     comeBack: 'عد غدًا لتحدٍّ جديد.',
     home: 'الصفحة الرئيسية',
   },
+  share: {
+    title: 'شارك نتيجتك',
+    whatsapp: 'واتساب',
+    telegram: 'تيليغرام',
+    x: 'إكس',
+    more: 'مشاركة…',
+    copy: 'نسخ',
+    copied: 'تم النسخ ✓',
+  },
 };
 
 /** Replaces `{name}` placeholders. */

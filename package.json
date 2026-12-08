@@ -11,6 +11,8 @@
     "lint": "eslint .",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
+    "serve": "pnpm --filter @anqa/web build && pnpm -r --parallel --filter ./apps/* start",
+    "tunnel": "cloudflared tunnel --url http://localhost:3000",
     "format": "prettier --write ."
   },
   "devDependencies": {

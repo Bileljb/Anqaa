@@ -34,3 +34,21 @@ Checks (CI runs the same): `pnpm lint && pnpm typecheck && pnpm test`
 - No validity check yet (V1.5), so never-seen answers are trusted as valid (`TRUST_UNSEEN_ANSWERS=true`). Set it to `false` to score them as `odd` (15) like V1 will.
 - State is in memory: restarting the API wipes today's runs and counts.
 - Prompt priors in `packages/content/src/v0-prompts.ts` are hand estimates and need native-speaker review.
+
+## Hosting the playtest (V0.6)
+
+V0 runs on the owner's PC and is exposed through a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/), with no account needed. The web app proxies `/api/*` to the local API, so one tunnel serves both.
+
+One-time: `winget install --id Cloudflare.cloudflared`
+
+Then, in two terminals:
+
+```sh
+pnpm serve     # builds the web app, then runs api :4000 + web :3000 in production mode
+pnpm tunnel    # prints https://<random>.trycloudflare.com — share that link
+```
+
+- The game only works while the PC is on and both commands are running. Turn off sleep for the playtest.
+- The quick-tunnel URL changes every time `pnpm tunnel` restarts, so send the new link after a restart.
+- Restarting `pnpm serve` wipes today's runs and rarity counts (state is in memory).
+- The share text links to the page origin the player is on. Set `PUBLIC_BASE_URL` in `.env` to pin a fixed link instead.
