@@ -1,5 +1,5 @@
 import type { SeedPrompt } from '@anqa/content';
-import { normalizeAnswer, type Validity } from '@anqa/shared';
+import { hasLetters, normalizeAnswer, type Validity } from '@anqa/shared';
 
 export interface Canonical {
   id: string;
@@ -15,6 +15,8 @@ const CORRECTION_MIN_COUNT = 5;
 function keyOf(raw: string): string {
   const r = normalizeAnswer(raw);
   if (!r.ok) throw new Error(`seed answer does not normalize: ${raw}`);
+  // Players' letter-less input is rejected before lookup, so such a seed could never match.
+  if (!hasLetters(r.key)) throw new Error(`seed answer has no letters: ${raw}`);
   return r.key;
 }
 

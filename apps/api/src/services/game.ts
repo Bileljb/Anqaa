@@ -7,6 +7,7 @@ import {
   dayNumberFor,
   displayForm,
   findCorrection,
+  hasLetters,
   histogram,
   matchesLetterRule,
   nextResetAt,
@@ -128,6 +129,8 @@ export class GameService {
     const normalized = normalizeAnswer(req.input);
     if (!normalized.ok) return { status: 'invalid', reason: normalized.reason };
     const { key } = normalized;
+    // Before any lookup: letter-less input (digits only) must never match an answer or alias.
+    if (!hasLetters(key)) return { status: 'invalid', reason: 'no_letters' };
     const book = this.day().books[req.n - 1]!;
     const { letterRule } = book.prompt;
     if (letterRule && !matchesLetterRule(key, letterRule))

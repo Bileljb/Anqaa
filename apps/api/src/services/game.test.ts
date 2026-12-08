@@ -2,6 +2,7 @@ import { V0_PROMPTS } from '@anqa/content';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../config';
 import { GameError, GameService } from './game';
+import { PromptBook } from './prompt-book';
 
 const T0 = Date.parse('2026-12-07T12:00:00Z');
 const P1 = 'player-one-aaaa';
@@ -167,12 +168,41 @@ describe('validity scoring (§8.5: not VALID → odd, INVALID → rejected)', ()
     ['f', 'too_short'],
     ['ج', 'too_short'],
     ['ab', 'too_short'],
+    ['', 'empty'],
+    ['😀🔥', 'empty'],
     ['123', 'no_letters'],
+    ['٣٠٠', 'no_letters'],
+    ['😀 123', 'no_letters'],
   ] as const)('rejects %s (%s) without scoring or consuming the prompt', (input, reason) => {
     const { runId } = game.startRun(P1);
     game.showPrompt(runId, P1, 1);
     expect(game.answer(runId, P1, { n: 1, input })).toEqual({ status: 'invalid', reason });
     expect(game.answer(runId, P1, { n: 1, input: 'دبي' }).status).toBe('accepted');
+  });
+
+  it('rejects letter-less input before the letter rule and the lookup', () => {
+    const { runId } = game.startRun(P1);
+    const n = V0_PROMPTS.findIndex((p) => p.letterRule) + 1;
+    for (let p = 1; p < n; p++) {
+      game.showPrompt(runId, P1, p);
+      game.answer(runId, P1, { n: p, input: 'شيء نادر جدا' });
+    }
+    game.showPrompt(runId, P1, n);
+    expect(game.answer(runId, P1, { n, input: '٣٠٠' })).toEqual({
+      status: 'invalid',
+      reason: 'no_letters',
+    });
+  });
+
+  it('refuses to seed an answer or alias with no letters (it could never match)', () => {
+    const base = V0_PROMPTS[0]!;
+    expect(() => new PromptBook({ ...base, answers: [{ display: '٣٠٠', prior: 0.1 }] }, 1)).toThrow(
+      /no letters/,
+    );
+    expect(
+      () =>
+        new PromptBook({ ...base, answers: [{ display: 'دبي', prior: 0.1, aliases: ['123'] }] }, 1),
+    ).toThrow(/no letters/);
   });
 
   it('accepts a short answer that is in the seeded list (lg)', () => {

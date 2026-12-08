@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { answerShapeProblem, displayForm, matchesLetterRule, normalizeAnswer } from './normalize';
+import {
+  answerShapeProblem,
+  displayForm,
+  hasLetters,
+  matchesLetterRule,
+  normalizeAnswer,
+} from './normalize';
 
 function key(raw: string): string {
   const r = normalizeAnswer(raw);
@@ -91,17 +97,25 @@ describe('matchesLetterRule', () => {
   });
 });
 
+describe('hasLetters', () => {
+  it.each(['123', '٣٠٠', '۱۲', '12 34'])('is false for %s', (raw) => {
+    expect(hasLetters(key(raw))).toBe(false);
+  });
+
+  it.each(['f', 'ج', 'f1x', 'iphone 15'])('is true for %s', (raw) => {
+    expect(hasLetters(key(raw))).toBe(true);
+  });
+
+  it('never sees emoji-only or punctuation-only input: it normalizes to empty', () => {
+    for (const raw of ['', '😀🔥', '!!!', '🪶 ؟']) {
+      expect(normalizeAnswer(raw)).toEqual({ ok: false, reason: 'empty' });
+    }
+  });
+});
+
 describe('answerShapeProblem', () => {
-  it.each([
-    ['f', 'too_short'],
-    ['j', 'too_short'],
-    ['ج', 'too_short'],
-    ['ab', 'too_short'],
-    ['a b', 'too_short'],
-    ['123', 'no_letters'],
-    ['٣٠٠', 'no_letters'],
-  ] as const)('rejects %s (%s)', (raw, reason) => {
-    expect(answerShapeProblem(key(raw))).toBe(reason);
+  it.each(['f', 'j', 'ج', 'ab', 'a b'])('rejects %s as too short', (raw) => {
+    expect(answerShapeProblem(key(raw))).toBe('too_short');
   });
 
   it.each(['vdq', 'vfqj', 'جو', 'شاي', 'f1x'])('lets %s through', (raw) => {
