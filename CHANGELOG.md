@@ -2,7 +2,7 @@
 
 ## Unreleased — V1
 
-- V1.1: Prisma 7 schema (§6) with the pg driver adapter, initial migration, idempotent seed of the prompt bank from `packages/content` (prompts by slug, answers, aliases; new prompts start as DRAFT). Seed prompts now declare `validitySource`.
+- V1.1: Prisma 7 schema (§6) with the pg driver adapter, initial migration, idempotent seed of the prompt bank from `packages/content` (prompts by slug, answers, aliases; new prompts start as DRAFT). Seed prompts now declare `validitySource`. Verified on Neon (Frankfurt): 7 prompts, 120 answers, 211 aliases.
 
 ## V0
 

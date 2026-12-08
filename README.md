@@ -33,7 +33,7 @@ Checks (CI runs the same): `pnpm lint && pnpm typecheck && pnpm test`
 
 Postgres runs on [Neon](https://neon.tech) (free tier); Prisma 7 lives in `apps/api/prisma`.
 
-1. Create a Neon project and copy its **direct** connection string (host without `-pooler`) into `DATABASE_URL` in `.env`.
+1. Create a Neon project and copy its **direct** connection string (host without `-pooler`) into `DATABASE_URL` in `.env` (not `.env.example`, which is committed), and change `sslmode=require` to `sslmode=verify-full`.
 2. Apply migrations and seed the prompt bank:
 
 ```sh
