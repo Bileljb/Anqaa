@@ -13,6 +13,7 @@
 - V1.7: Cloudflare Turnstile on `run/start` (invisible widget, fresh token per start; 403 without a valid token; `TURNSTILE_SECRET` required in production; lets starts through when Cloudflare is unreachable). In-process fixed-window rate limits per IP and per player with 429 + `Retry-After`; `TRUST_PROXY` setting. `/today` cache headers capped at the daily reset. The Cloudflare zone is deferred until there is a domain (no-budget decision, spec §18).
 - V1.5 follow-up: 1–5 rating of the set and a prompt-suggestion box on the result screen (spec §3.3); `POST /feedback` and `POST /suggest` (Turnstile, rate limits, whitespace-collapsed 3–200 chars); `admin feedback` and `admin suggestions list/mark`.
 - V1.8: Umami analytics (opt-in by env, cookieless; `run_start`, `prompt_answered`, `run_finish`, `share_click`, counted once per event) with an opt-out on the privacy page; Sentry for API and browser with request data, user info and frame variables off; Arabic privacy page and a one-time storage notice on the home page.
+- V1.9: original Arabic How-to-play (rules, timer, accepted spellings, results, streak, tips, FAQ), About (name, makers), Contact (`CONTACT_EMAIL`), Terms pages; shared prose layout and tier legend; site footer on every page; `ads.txt` placeholder.
 
 ## V0
 

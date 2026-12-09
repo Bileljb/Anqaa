@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Cairo } from 'next/font/google';
 import { Monitoring } from '@/components/Monitoring';
+import { SiteFooter } from '@/components/SiteFooter';
 import { ar } from '@/i18n/ar';
 import './globals.css';
 
@@ -42,10 +43,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ar" dir="rtl" className={cairo.variable}>
-      <body className="font-sans antialiased">
-        <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 py-6">
-          {children}
-        </main>
+      <body className="flex min-h-dvh flex-col font-sans antialiased">
+        <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 py-6">{children}</main>
+        <SiteFooter />
         <Monitoring />
       </body>
     </html>

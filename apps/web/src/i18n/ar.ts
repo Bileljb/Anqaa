@@ -13,6 +13,7 @@ export const ar = {
     seeResult: 'شاهد نتيجتك اليوم',
     keepStreak: '🔥 سلسلتك {n}، العب اليوم لتحافظ عليها',
     tiersTitle: 'مستويات الأجوبة',
+    howMore: 'الشرح الكامل',
     points: {
       zero: 'لا نقاط',
       one: 'نقطة واحدة',

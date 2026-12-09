@@ -1,0 +1,3 @@
+# ads.txt for Anqa. No ad network is active yet (ads arrive in V2, spec §13).
+# Add the AdSense line here when the account is approved, e.g.:
+# google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0

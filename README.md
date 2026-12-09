@@ -129,6 +129,10 @@ Below the share buttons: streak, games played, average and best score, kept per 
 - **Sentry**: `SENTRY_DSN` (API) and `SENTRY_DSN_WEB` (browser, loaded lazily). Bodies, headers, cookies, query strings, user info and stack-frame variables are not collected, so raw answers never reach Sentry.
 - `/privacy` explains what is stored; a one-time notice on the home page links to it. Personalised ads will need a certified consent platform first (§13).
 
+### Site pages (V1.9)
+
+`/how-to-play`, `/about`, `/contact`, `/privacy` and `/terms` are static, server-rendered and linked from the footer on every page. Their text lives in `apps/web/src/i18n/ar-pages.ts`. Set `CONTACT_EMAIL` before launch (until then `/contact` points to the in-game suggestion box). `apps/web/public/ads.txt` is a comment-only placeholder until AdSense (V2).
+
 ## Game notes
 
 - The API serves the `DailySet` scheduled for today (`admin schedule`); with none, `/today` and `/run/start` answer 503 and the web app says to come back later. Runs, answers and counts live in Postgres (counts move to Redis in V1.4).

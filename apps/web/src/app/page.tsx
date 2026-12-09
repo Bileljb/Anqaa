@@ -1,8 +1,8 @@
-import { TIER_EMOJI, TIER_IDS, TIER_POINTS } from '@anqa/shared';
+import Link from 'next/link';
 import { HomeStatus } from '@/components/HomeStatus';
 import { StorageNotice } from '@/components/StorageNotice';
-import { OUTCOME_TEXT } from '@/components/tier-style';
-import { fmt, plural, ar } from '@/i18n/ar';
+import { TierLegend } from '@/components/TierLegend';
+import { fmt, ar } from '@/i18n/ar';
 
 const PROMPT_SECONDS = Number(process.env.PROMPT_SECONDS ?? 30);
 
@@ -26,27 +26,15 @@ export default function HomePage() {
             <li key={line}>{fmt(line, { seconds: PROMPT_SECONDS })}</li>
           ))}
         </ul>
+        <Link
+          href="/how-to-play"
+          className="mt-3 inline-block text-dawn underline underline-offset-4"
+        >
+          {ar.home.howMore}
+        </Link>
       </section>
 
-      <section className="w-full rounded-2xl bg-white/5 p-5 text-start">
-        <h2 className="mb-3 text-lg font-bold">{ar.home.tiersTitle}</h2>
-        <ul className="flex flex-col gap-3">
-          {TIER_IDS.map((id) => (
-            <li key={id} className="flex items-center gap-3">
-              <span aria-hidden className="text-2xl">
-                {TIER_EMOJI[id]}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className={`font-bold ${OUTCOME_TEXT[id]}`}>{ar.tiers[id].name}</p>
-                <p className="text-sm text-ink-soft">{ar.tiers[id].flavor}</p>
-              </div>
-              <span className="text-sm font-bold whitespace-nowrap tabular-nums">
-                {plural(ar.home.points, TIER_POINTS[id])}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <TierLegend title={ar.home.tiersTitle} />
 
       <StorageNotice />
     </div>
