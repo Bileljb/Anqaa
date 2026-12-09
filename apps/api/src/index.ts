@@ -5,6 +5,8 @@ import { createDb } from './db/client';
 import { PrismaStore } from './db/prisma-store';
 import { RedisCounters } from './db/redis-counters';
 import { loadEnvFiles } from './env';
+import { MemoryRateLimiter } from './lib/rate-limit';
+import { noHumanCheck, turnstileCheck } from './lib/turnstile';
 import { MemoryCounters } from './services/counters';
 import { GameService } from './services/game';
 import { RejectLog } from './services/reject-log';
@@ -23,7 +25,11 @@ if (counters instanceof RedisCounters) counters.start();
 const rejects = new RejectLog(store);
 rejects.start();
 
-const app = createApp(new GameService(config, { store, counters, rejects }));
+const app = createApp(new GameService(config, { store, counters, rejects }), {
+  humanCheck: config.turnstileSecret ? turnstileCheck(config.turnstileSecret) : noHumanCheck,
+  limiter: new MemoryRateLimiter(),
+  trustProxy: config.trustProxy,
+});
 const server = app.listen(config.port, () => {
   console.log(`anqa api listening on :${config.port} (DAY_TZ=${config.dayTz})`);
 });

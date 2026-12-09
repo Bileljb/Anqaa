@@ -15,6 +15,10 @@ export interface Config {
   receiptSecret: string;
   /** Redis for live counters (§8.6). Empty: in-memory counters (dev only; see checkConfig). */
   redisUrl: string;
+  /** Cloudflare Turnstile secret for run/start (§8.7). Empty: no human check (dev only). */
+  turnstileSecret: string;
+  /** Express `trust proxy` setting, so rate limits see the player's IP behind proxies. */
+  trustProxy: string;
 }
 
 /** Minimum RECEIPT_SECRET length accepted in production. */
@@ -36,6 +40,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     epochDay: env.EPOCH_DAY || '2026-12-07',
     receiptSecret: env.RECEIPT_SECRET ?? '',
     redisUrl: env.REDIS_URL ?? '',
+    turnstileSecret: env.TURNSTILE_SECRET ?? '',
+    // Dev: the Next.js proxy on localhost forwards X-Forwarded-For. Set per host in production.
+    trustProxy: env.TRUST_PROXY || 'loopback',
   };
 }
 
@@ -59,6 +66,10 @@ export function checkConfig(config: Config, env: NodeJS.ProcessEnv = process.env
   if (config.redisUrl === '') {
     if (production) throw new Error('REDIS_URL must be set in production');
     warnings.push('REDIS_URL is unset: counts are kept in memory and lost on restart.');
+  }
+  if (config.turnstileSecret === '') {
+    if (production) throw new Error('TURNSTILE_SECRET must be set in production');
+    warnings.push('TURNSTILE_SECRET is unset: run/start has no human check.');
   }
   return warnings;
 }

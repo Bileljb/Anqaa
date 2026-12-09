@@ -18,6 +18,8 @@ export interface TodayResponse {
 
 export interface StartRunRequest {
   mode: 'DAILY';
+  /** Cloudflare Turnstile token (§8.7); required when the API has TURNSTILE_SECRET. */
+  turnstileToken?: string;
 }
 
 export interface StartRunResponse {

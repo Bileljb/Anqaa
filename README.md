@@ -106,6 +106,13 @@ After finishing, players see the score bell curve with their marker, "better tha
 
 Below the share buttons: streak, games played, average and best score, kept per device in `localStorage` (`anqa.history`, day number → score; synced with accounts in V2.1), and a countdown to the next set from the server's `resetsAt`.
 
+### Protection (V1.7)
+
+- **Turnstile** on `run/start`: set `TURNSTILE_SITE_KEY` (web) and `TURNSTILE_SECRET` (API) from a free Cloudflare Turnstile widget; the secret is required in production. Cloudflare's test keys (in `.env.example`) always pass, for local checks. If Cloudflare cannot be reached, starts are let through (logged).
+- **Rate limits** live in the API process (no Redis commands): 600 req/min per IP overall, 30 starts per IP and 10 per player per 10 min, 120 play calls per player per minute; over the limit is 429 with `Retry-After`. Behind proxies, set `TRUST_PROXY` (hop count or addresses) so the limits see the player's IP.
+- **`/today` caching**: `max-age` up to 30 s and `s-maxage` up to 60 s, never past the daily reset.
+- The Cloudflare zone (WAF, edge cache) needs a custom domain and waits for one.
+
 ## Game notes
 
 - The API serves the `DailySet` scheduled for today (`admin schedule`); with none, `/today` and `/run/start` answer 503 and the web app says to come back later. Runs, answers and counts live in Postgres (counts move to Redis in V1.4).

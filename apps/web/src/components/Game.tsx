@@ -12,6 +12,7 @@ import {
 import Link from 'next/link';
 import { fmt, ar } from '@/i18n/ar';
 import { api, ApiError } from '@/lib/api';
+import { turnstileToken } from '@/lib/turnstile';
 import { Results } from './Results';
 import { TierReveal, type RevealResult } from './TierReveal';
 import { Timer } from './Timer';
@@ -73,7 +74,7 @@ export function Game() {
   const boot = useCallback(async () => {
     try {
       setPhase({ kind: 'loading' });
-      const run = await api.start();
+      const run = await api.start(await turnstileToken());
       runId.current = run.runId;
       if (run.finished || run.nextPosition === null) await finish();
       else await showPrompt(run.nextPosition);

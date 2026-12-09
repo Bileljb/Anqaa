@@ -36,7 +36,8 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
 
 export const api = {
   today: () => call<TodayResponse>('GET', '/today'),
-  start: () => call<StartRunResponse>('POST', '/run/start', { mode: 'DAILY' }),
+  start: (turnstileToken?: string) =>
+    call<StartRunResponse>('POST', '/run/start', { mode: 'DAILY', turnstileToken }),
   show: (runId: string, n: number) =>
     call<ShowPromptResponse>('POST', `/run/${runId}/prompt/${n}/show`),
   answer: (runId: string, req: AnswerRequest) =>

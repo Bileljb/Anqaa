@@ -518,7 +518,7 @@ Phases are ordered by dependency. This file deliberately contains **no time or h
 | V1.4 | Redis counters + flush job + live tier scoring with prior blending (§8.4–8.6) + `generate-prior.ts` |
 | V1.5 | Result screen: bell curve + percentile, per-prompt list, post-finish "others chose this"/top-5, WhatsApp/X/Telegram/copy share, static OG image |
 | V1.6 | Streak/played/avg/best (localStorage) + next-set countdown |
-| V1.7 | Protection and caching: Cloudflare, Turnstile on start, rate limits, cache headers on `/today` |
+| V1.7 | Protection and caching: Cloudflare, Turnstile on start, rate limits, cache headers on `/today` (owner decision 2026-12-09, no budget: no custom domain yet, so the Cloudflare zone/WAF waits for one; Turnstile, in-process rate limits and CDN cache headers ship now) |
 | V1.8 | Analytics events, privacy page, cookie/consent notice, Sentry |
 | V1.9 | AdSense eligibility prep: About, Contact, Terms pages, original how-to-play content, `ads.txt` placeholder (no ads yet) |
 | V1.10 | SEO foundations (§19): server-rendered/static pages for Home, How to play, About, Contact, Privacy, Terms; `lang`/`dir`, unique titles and descriptions, canonical URLs, Open Graph, `robots.txt`, `sitemap.xml`, Search Console verification |
@@ -648,7 +648,7 @@ Initial targets in §14 are sanity-check guesses, not industry benchmarks: repla
 4. **Daily reset** [midnight `Asia/Riyadh` = 21:00 UTC].
 5. **UI language at launch** [Arabic only; add French/English in V4].
 6. **LLM provider and monthly budget** [DECIDED 2026-12-08: no LLM in V1. Validity comes from seed lists, Wikidata imports and the admin review queue; revisit before V2. When enabled: Anthropic API, small model for validity, stronger for drafting, with a daily cap].
-7. **Hosting accounts** [DECIDED 2026-12-08: Neon (Postgres) + Upstash (Redis) free tiers, used for development too. Domain, web/API hosting and Cloudflare are decided before V1.7. V0 ran on the owner's PC behind a Cloudflare quick tunnel].
+7. **Hosting accounts** [DECIDED 2026-12-08: Neon (Postgres) + Upstash (Redis) free tiers, used for development too. Domain, web/API hosting and Cloudflare are decided before V1.7. V0 ran on the owner's PC behind a Cloudflare quick tunnel. 2026-12-09: no spending for now, free tiers and free subdomains only; a domain (needed for the Cloudflare zone and AdSense) waits; hosting still open].
 8. **Analytics choice** [DECIDED 2026-12-08: Umami/Plausible (privacy-friendly), not GA4].
 9. **Who reviews Arabic content** [owner + one native-speaker friend].
 10. **AdSense readiness** [apply once V1 is public with About, Contact, Privacy and Terms pages; ads go live in V2].
