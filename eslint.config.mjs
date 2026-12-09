@@ -23,6 +23,11 @@ export default tseslint.config(
     },
   },
   {
+    // k6 load tests run in k6's runtime, not Node.
+    files: ['scripts/load/**/*.js'],
+    languageOptions: { globals: { __ENV: 'readonly', __VU: 'readonly', __ITER: 'readonly' } },
+  },
+  {
     files: ['apps/web/**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks },
     rules: reactHooks.configs.recommended.rules,

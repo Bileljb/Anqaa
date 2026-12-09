@@ -30,7 +30,7 @@ rejects.start();
 
 const app = createApp(new GameService(config, { store, counters, rejects }), {
   humanCheck: config.turnstileSecret ? turnstileCheck(config.turnstileSecret) : noHumanCheck,
-  limiter: new MemoryRateLimiter(),
+  limiter: new MemoryRateLimiter(Date.now, undefined, config.rateLimitExemptIps),
   trustProxy: config.trustProxy,
   onUnexpectedError: reportError,
 });

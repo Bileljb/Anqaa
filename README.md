@@ -141,6 +141,10 @@ The content pages are static HTML with unique titles and descriptions, canonical
 
 `pnpm test:e2e` runs Playwright (`e2e/`) at 360×800: home RTL and no-JS content, a full run to the result screen, share and copy text, the IME Enter guard, and unknown-answer retry. It starts an in-memory API (`pnpm --filter @anqa/api e2e-server`, V0 seed prompts, no DB) on :4100 and a production web build on :3100. Locally, `PW_CHANNEL=msedge pnpm test:e2e` uses the installed Edge; otherwise run `pnpm exec playwright install chromium` once. CI runs it as a separate job.
 
+### Load tests
+
+[k6](https://k6.io) scripts for the V1 targets: `k6 run -e BASE_URL=https://<web> scripts/load/today.js` (100 req/s on `/api/today`, through the CDN) and `k6 run -e BASE_URL=https://<api> scripts/load/answer.js` (50 req/s on `/answer`). Run the answer test only against a staging API, with Turnstile test keys and the load machine's IP in `RATE_LIMIT_EXEMPT_IPS`, because it creates real runs. Not run yet: there is no deployment.
+
 ## Game notes
 
 - The API serves the `DailySet` scheduled for today (`admin schedule`); with none, `/today` and `/run/start` answer 503 and the web app says to come back later. Runs, answers and counts live in Postgres (counts move to Redis in V1.4).

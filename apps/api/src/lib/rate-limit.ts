@@ -7,11 +7,20 @@ import type { Request, RequestHandler } from 'express';
  */
 export class MemoryRateLimiter {
   private readonly windows = new Map<string, { count: number; resetAt: number }>();
+  private readonly exempt: ReadonlySet<string>;
 
   constructor(
     private readonly now: () => number = Date.now,
     private readonly maxKeys = 100_000,
-  ) {}
+    /** Client IPs never limited, e.g. the load-test machine (RATE_LIMIT_EXEMPT_IPS). */
+    exemptIps: readonly string[] = [],
+  ) {
+    this.exempt = new Set(exemptIps);
+  }
+
+  isExempt(ip: string | undefined): boolean {
+    return ip !== undefined && this.exempt.has(ip);
+  }
 
   /** Counts one hit; returns the seconds to wait when over `limit`, else 0. */
   hit(key: string, limit: number, windowMs: number): number {
@@ -48,6 +57,10 @@ export interface LimitRule {
 
 export function rateLimit(limiter: MemoryRateLimiter, ...rules: LimitRule[]): RequestHandler {
   return (req, res, next) => {
+    if (limiter.isExempt(req.ip)) {
+      next();
+      return;
+    }
     for (const rule of rules) {
       const who = rule.key(req);
       if (who === undefined) continue;

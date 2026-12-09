@@ -16,6 +16,7 @@
 - V1.9: original Arabic How-to-play (rules, timer, accepted spellings, results, streak, tips, FAQ), About (name, makers), Contact (`CONTACT_EMAIL`), Terms pages; shared prose layout and tier legend; site footer on every page; `ads.txt` placeholder.
 - V1.10: content pages indexable with unique titles/descriptions, canonical URLs and per-page Open Graph/Twitter tags; `/play` noindex; `robots.txt` and `sitemap.xml` from `PUBLIC_BASE_URL`; Search Console verification via `GOOGLE_SITE_VERIFICATION`. Checked on a production build: every content page serves its full text without JavaScript. Lighthouse not run yet.
 - Tests (§15): Playwright E2E at 360×800 (RTL and no-JS content, full run to results, share/copy text without spoilers, IME Enter guard, unknown-answer retry) against an in-memory e2e API and a production web build; CI job with trace upload on failure.
+- Load tests: k6 scripts for 100 req/s on `/today` and 50 req/s on `/answer` (not run yet, no deployment); `RATE_LIMIT_EXEMPT_IPS` lets the load machine past the rate limits.
 
 ## V0
 
