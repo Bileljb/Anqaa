@@ -54,6 +54,7 @@ pnpm --filter @anqa/api admin prompts list [--status APPROVED]
 pnpm --filter @anqa/api admin prompts add prompts.json        # SeedPrompt shape; only DRAFT prompts can change
 pnpm --filter @anqa/api admin prompts approve <slug>...       # DRAFT -> APPROVED behind the §10.3 gate
 pnpm --filter @anqa/api admin prompts retire <slug>...
+pnpm --filter @anqa/api admin prompts recycle                # dev only: USED -> APPROVED, to replay the 7 V0 prompts
 pnpm --filter @anqa/api admin schedule                        # fill today + the next 13 days
 pnpm --filter @anqa/api admin schedule show
 pnpm --filter @anqa/api admin schedule clear 2026-12-20       # future days only
@@ -61,7 +62,7 @@ pnpm --filter @anqa/api admin schedule clear 2026-12-20       # future days only
 
 `schedule` picks 7 `APPROVED` prompts per day (positions 1–2 easy, 3–5 medium, 6–7 narrow, no category twice), oldest approval first, and marks them `SCHEDULED`. Prompts from finished days become `USED`. If the 14 days cannot all be filled, it exits 1, says why, and schedules nothing.
 
-Until V1.C content lands, two dev-only flags (refused with `NODE_ENV=production`) let the 7 V0 prompts through: `approve --allow-short-list` waives the 30-answer minimum for `CLOSED_LIST` prompts, and `schedule --allow-partial` writes the days it can fill (it still exits 1 and warns).
+Until V1.C content lands, two dev-only flags (refused with `NODE_ENV=production`) let the 7 V0 prompts through (`prompts recycle` then `schedule --days 1 --allow-partial` gives a dev set for today): `approve --allow-short-list` waives the 30-answer minimum for `CLOSED_LIST` prompts, and `schedule --allow-partial` writes the days it can fill (it still exits 1 and warns).
 
 ### Validity and the review queue (V1.11)
 

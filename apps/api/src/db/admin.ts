@@ -95,6 +95,19 @@ export async function markUsed(db: Db, today: string): Promise<number> {
   return count;
 }
 
+/**
+ * Dev only (assertDevOnly in the CLI): finished days' prompts become USED, then every USED
+ * prompt goes back to APPROVED so the small V0 bank can be scheduled again. Returns how many.
+ */
+export async function recyclePrompts(db: Db, today: string): Promise<number> {
+  await markUsed(db, today);
+  const { count } = await db.prompt.updateMany({
+    where: { status: 'USED' },
+    data: { status: 'APPROVED' },
+  });
+  return count;
+}
+
 export interface ScheduleOptions {
   today: string;
   days: number;

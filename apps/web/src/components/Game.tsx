@@ -9,6 +9,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
+import Link from 'next/link';
 import { fmt, ar } from '@/i18n/ar';
 import { api, ApiError } from '@/lib/api';
 import { Results } from './Results';
@@ -157,7 +158,17 @@ export function Game() {
   }
 
   if (phase.kind === 'noSet') {
-    return <p className="m-auto text-center">{ar.play.noSet}</p>;
+    return (
+      <div className="m-auto flex flex-col items-center gap-4 text-center">
+        <span aria-hidden className="text-6xl">
+          🪶
+        </span>
+        <p className="text-lg">{ar.play.noSet}</p>
+        <Link href="/" className="text-ink-soft underline underline-offset-4 hover:text-ink">
+          {ar.results.home}
+        </Link>
+      </div>
+    );
   }
 
   if (phase.kind === 'error') {

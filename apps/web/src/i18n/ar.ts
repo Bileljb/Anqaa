@@ -10,6 +10,17 @@ export const ar = {
   },
   home: {
     start: 'ابدأ تحدي اليوم',
+    seeResult: 'شاهد نتيجتك اليوم',
+    keepStreak: '🔥 سلسلتك {n}، العب اليوم لتحافظ عليها',
+    tiersTitle: 'مستويات الأجوبة',
+    points: {
+      zero: 'لا نقاط',
+      one: 'نقطة واحدة',
+      two: 'نقطتان',
+      few: '{n} نقاط',
+      many: '{n} نقطة',
+      other: '{n} نقطة',
+    } satisfies PluralForms,
     howTitle: 'طريقة اللعب',
     how: [
       'كل يوم سبعة أسئلة، هي نفسها لكل اللاعبين.',

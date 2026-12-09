@@ -12,6 +12,7 @@ import {
   approvePrompt,
   clearDay,
   listPrompts,
+  recyclePrompts,
   retirePrompt,
   reviewAccept,
   reviewAlias,
@@ -32,6 +33,7 @@ const USAGE = `usage: admin <command>
   prompts approve <slug>... [--allow-short-list]
                                    DRAFT -> APPROVED (§10.3 gate; the flag is dev only)
   prompts retire <slug>...         -> RETIRED (not while SCHEDULED)
+  prompts recycle                  dev only: USED -> APPROVED, to reschedule the small V0 bank
   schedule [--days ${LOOKAHEAD_DAYS}] [--allow-partial]
                                    fill the next days from APPROVED prompts (the flag is dev only)
   schedule show                    list today's and future sets
@@ -107,6 +109,11 @@ async function run(db: Db, argv: string[]): Promise<void> {
       await retirePrompt(db, slug);
       console.log(`retired ${slug}`);
     }
+    return;
+  }
+  if (group === 'prompts' && command === 'recycle' && args.length === 0) {
+    assertDevOnly('prompts recycle');
+    console.log(`recycled ${await recyclePrompts(db, today)} USED prompts to APPROVED`);
     return;
   }
   if (group === 'schedule' && command === undefined) {

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ar, fmt } from '@/i18n/ar';
 import { saveScore } from '@/lib/history';
 
+/** Records today's score on this device, then shows the stats (result screen). */
 export function PlayerStats({ dayNumber, score }: { dayNumber: number; score: number }) {
   const [stats, setStats] = useState<Stats | null>(null);
 
@@ -12,7 +13,10 @@ export function PlayerStats({ dayNumber, score }: { dayNumber: number; score: nu
     setStats(summarize(saveScore(dayNumber, score), dayNumber));
   }, [dayNumber, score]);
 
-  if (!stats) return null;
+  return stats && <StatsTiles stats={stats} />;
+}
+
+export function StatsTiles({ stats }: { stats: Stats }) {
   const tiles = [
     { label: ar.stats.streak, value: stats.streak, accent: true },
     { label: ar.stats.played, value: stats.played },
@@ -21,8 +25,8 @@ export function PlayerStats({ dayNumber, score }: { dayNumber: number; score: nu
   ];
 
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-lg font-bold">{ar.stats.title}</h2>
+    <section className="flex w-full flex-col gap-3">
+      <h2 className="text-start text-lg font-bold">{ar.stats.title}</h2>
       <dl className="grid grid-cols-4 gap-2 text-center">
         {tiles.map((t) => (
           <div key={t.label} className="flex flex-col-reverse rounded-2xl bg-white/5 px-1 py-3">
