@@ -10,6 +10,7 @@ import {
   nextResetAt,
   normalizeAnswer,
   pointsFor,
+  SUGGESTION_MAX_LENGTH,
   tierForShare,
   type AnswerRequest,
   type AnswerResponse,
@@ -101,6 +102,22 @@ export class GameService {
       promptSeconds: this.config.promptSeconds,
       prompts: content.prompts.map((p) => ({ position: p.position, text: p.textAr })),
     };
+  }
+
+  /** Rates today's set (§3.3). Integer 1–5. */
+  async feedback(rating: number): Promise<void> {
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5)
+      throw new GameError(400, 'rating must be 1..5');
+    const day = await this.day();
+    await this.store.addFeedback(day.content.dailySetId, rating);
+  }
+
+  /** Queues a prompt idea for review. Whitespace is collapsed; 3..SUGGESTION_MAX_LENGTH chars. */
+  async suggest(playerId: string, text: string): Promise<void> {
+    const clean = text.replace(/\s+/g, ' ').trim();
+    if (clean.length < 3 || clean.length > SUGGESTION_MAX_LENGTH)
+      throw new GameError(400, 'invalid suggestion');
+    await this.store.addSuggestion(playerId, clean);
   }
 
   async startRun(playerId: string): Promise<StartRunResponse> {

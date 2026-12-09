@@ -122,6 +122,15 @@ export const ar = {
     copy: 'نسخ',
     copied: 'تم النسخ ✓',
   },
+  feedback: {
+    question: 'كيف كان تحدي اليوم؟',
+    stars: ['نجمة واحدة', 'نجمتان', 'ثلاث نجوم', 'أربع نجوم', 'خمس نجوم'],
+    thanks: 'شكرًا على رأيك!',
+    suggestTitle: 'اقترح سؤالًا لتحدٍّ قادم',
+    suggestPlaceholder: 'مثلًا: اذكر نوعًا من التمور',
+    suggestSend: 'أرسل الاقتراح',
+    suggestThanks: 'وصل اقتراحك، شكرًا! نراجع الاقتراحات قبل إضافتها.',
+  },
 };
 
 /** One string per Arabic plural category (CLDR), `{n}` filled in by `plural`. */

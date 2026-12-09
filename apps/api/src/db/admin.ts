@@ -407,3 +407,45 @@ export async function applyImport(db: Db, promptId: string, plan: ImportPlan): P
     });
   }, TX_OPTIONS);
 }
+
+// --- Player feedback and suggestions (§3.3, §10) ---
+
+/** Rating count and average per day, newest first. */
+export async function feedbackSummary(db: Db, days: number) {
+  const sets = await db.dailySet.findMany({
+    orderBy: { date: 'desc' },
+    take: days,
+    select: { id: true, date: true, dayNumber: true },
+  });
+  const stats = await db.feedback.groupBy({
+    by: ['dailySetId'],
+    where: { dailySetId: { in: sets.map((s) => s.id) } },
+    _count: { _all: true },
+    _avg: { rating: true },
+  });
+  const byId = new Map(stats.map((s) => [s.dailySetId, s]));
+  return sets.map((s) => ({
+    date: s.date,
+    dayNumber: s.dayNumber,
+    ratings: byId.get(s.id)?._count._all ?? 0,
+    average: byId.get(s.id)?._avg.rating ?? null,
+  }));
+}
+
+export async function listSuggestions(db: Db, status: string, limit: number) {
+  return db.suggestion.findMany({
+    where: { status },
+    orderBy: { createdAt: 'asc' },
+    take: limit,
+    select: { id: true, text: true, createdAt: true },
+  });
+}
+
+/** Marks suggestions as handled, e.g. "done" (became a prompt) or "rejected". */
+export async function markSuggestions(db: Db, ids: string[], status: string): Promise<number> {
+  const { count } = await db.suggestion.updateMany({
+    where: { id: { in: ids } },
+    data: { status },
+  });
+  return count;
+}

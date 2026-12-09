@@ -11,6 +11,9 @@ import {
   addPrompts,
   approvePrompt,
   clearDay,
+  feedbackSummary,
+  listSuggestions,
+  markSuggestions,
   listPrompts,
   recyclePrompts,
   retirePrompt,
@@ -46,6 +49,11 @@ const USAGE = `usage: admin <command>
   review alias <slug> <answer> <existing answer>
                                    make it another spelling of an existing answer
   review reject <slug> <answer>    mark it INVALID: players see «غير صالح»
+
+  feedback [--days 14]             ratings (1–5) per day
+  suggestions list [--status new] [--limit 50]
+                                   players' prompt ideas, oldest first
+  suggestions mark <done|rejected> <id>...
 
   Live players see review changes within 60 s.`;
 
@@ -183,6 +191,32 @@ async function run(db: Db, argv: string[]): Promise<void> {
   if (group === 'review' && command === 'reject' && args.length === 2) {
     const key = await reviewReject(db, args[0]!, args[1]!);
     console.log(`marked "${key}" INVALID for ${args[0]}`);
+    return;
+  }
+  if (group === 'feedback' && command === undefined) {
+    const days = values.days === undefined ? 14 : Number(values.days);
+    if (!Number.isInteger(days) || days < 1) throw new Error('--days must be a positive integer');
+    for (const d of await feedbackSummary(db, days))
+      console.log(
+        `${d.date}  #${String(d.dayNumber).padEnd(4)}  ${String(d.ratings).padStart(5)} ratings  ${d.average === null ? '-' : d.average.toFixed(2)}`,
+      );
+    return;
+  }
+  if (group === 'suggestions' && command === 'list') {
+    const limit = values.limit === undefined ? 50 : Number(values.limit);
+    if (!Number.isInteger(limit) || limit < 1)
+      throw new Error('--limit must be a positive integer');
+    const rows = await listSuggestions(db, values.status ?? 'new', limit);
+    for (const s of rows)
+      console.log(`${s.id}  ${s.createdAt.toISOString().slice(0, 10)}  ${s.text}`);
+    console.log(`${rows.length} suggestions`);
+    return;
+  }
+  if (group === 'suggestions' && command === 'mark' && args.length >= 2) {
+    const [status, ...ids] = args;
+    if (status !== 'done' && status !== 'rejected')
+      throw new Error('status must be done or rejected');
+    console.log(`marked ${await markSuggestions(db, ids, status)} suggestions ${status}`);
     return;
   }
   console.error(USAGE);

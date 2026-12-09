@@ -185,6 +185,14 @@ export class PrismaStore implements GameStore, DurableCounts, RejectSink {
     return run.score;
   }
 
+  async addFeedback(dailySetId: string, rating: number): Promise<void> {
+    await this.db.feedback.create({ data: { dailySetId, rating } });
+  }
+
+  async addSuggestion(playerId: string, text: string): Promise<void> {
+    await this.db.suggestion.create({ data: { playerId, text } });
+  }
+
   async loadCounts(dailySetId: string, position: number): Promise<Map<string, number>> {
     const rows = await this.db.answerCount.findMany({
       where: { dailySetId, position },

@@ -36,6 +36,9 @@ const LIMITS = {
   startIp: { name: 'start:ip', limit: 30, windowMs: 10 * MINUTE, key: byIp },
   startPlayer: { name: 'start:player', limit: 10, windowMs: 10 * MINUTE, key: byPlayer },
   play: { name: 'play:player', limit: 120, windowMs: MINUTE, key: byPlayer },
+  feedbackPlayer: { name: 'feedback:player', limit: 5, windowMs: 60 * MINUTE, key: byPlayer },
+  suggestPlayer: { name: 'suggest:player', limit: 5, windowMs: 60 * MINUTE, key: byPlayer },
+  suggestIp: { name: 'suggest:ip', limit: 20, windowMs: 60 * MINUTE, key: byIp },
 } satisfies Record<string, LimitRule>;
 
 export interface RouterDeps {
@@ -69,12 +72,34 @@ export function apiRouter(game: GameService, { humanCheck, limiter }: RouterDeps
     res.json(today);
   });
 
-  r.post('/run/start', limit(LIMITS.startIp, LIMITS.startPlayer), async (req, res) => {
-    const player = playerId(req);
+  const requireHuman = async (req: Request) => {
     const token = (req.body as { turnstileToken?: unknown } | undefined)?.turnstileToken;
     if (!(await humanCheck(typeof token === 'string' ? token : undefined, req.ip)))
       throw new GameError(403, 'human check failed');
+  };
+
+  r.post('/run/start', limit(LIMITS.startIp, LIMITS.startPlayer), async (req, res) => {
+    const player = playerId(req);
+    await requireHuman(req);
     res.json(await game.startRun(player));
+  });
+
+  r.post('/feedback', limit(LIMITS.feedbackPlayer), async (req, res) => {
+    playerId(req);
+    const { rating } = (req.body ?? {}) as { rating?: unknown };
+    await game.feedback(typeof rating === 'number' ? rating : NaN);
+    res.status(204).end();
+  });
+
+  // Turnstile too: free text is what spam bots go for (§7).
+  r.post('/suggest', limit(LIMITS.suggestIp, LIMITS.suggestPlayer), async (req, res) => {
+    const player = playerId(req);
+    const { text } = (req.body ?? {}) as { text?: unknown };
+    if (typeof text !== 'string' || text.length > 1000)
+      throw new GameError(400, 'invalid suggestion');
+    await requireHuman(req);
+    await game.suggest(player, text);
+    res.status(204).end();
   });
 
   r.post('/run/:id/prompt/:n/show', limit(LIMITS.play), async (req, res) => {

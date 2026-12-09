@@ -64,6 +64,16 @@ pnpm --filter @anqa/api admin schedule clear 2026-12-20       # future days only
 
 Until V1.C content lands, two dev-only flags (refused with `NODE_ENV=production`) let the 7 V0 prompts through (`prompts recycle` then `schedule --days 1 --allow-partial` gives a dev set for today): `approve --allow-short-list` waives the 30-answer minimum for `CLOSED_LIST` prompts, and `schedule --allow-partial` writes the days it can fill (it still exits 1 and warns).
 
+### Feedback and suggestions
+
+The result screen asks for a 1–5 rating of the set and offers a prompt-suggestion box (Turnstile-checked; 5 per player per hour). Read them with:
+
+```sh
+pnpm --filter @anqa/api admin feedback [--days 14]          # ratings and average per day
+pnpm --filter @anqa/api admin suggestions list [--status new]
+pnpm --filter @anqa/api admin suggestions mark <done|rejected> <id>...
+```
+
 ### Validity and the review queue (V1.11)
 
 An answer is valid only if a source confirms it (§8.3.1): the seeded list, a Wikidata import or an admin. Anything else is rejected as «❔ غير معروف» and counted in the review queue (normalized key only, flushed every 60 s). A typo gets a "هل تقصد…؟" confirmation only when exactly one answer is within reach. No LLM in V1.

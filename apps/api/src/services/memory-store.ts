@@ -40,6 +40,8 @@ export class MemoryStore implements GameStore {
   private readonly runs = new Map<string, RunState>();
   /** Prompts claimed by an answer in flight, as `runId|position`. */
   private readonly claimed = new Set<string>();
+  readonly feedback: { dailySetId: string; rating: number }[] = [];
+  readonly suggestions: { playerId: string; text: string }[] = [];
 
   constructor(private readonly days: (date: string) => DayContent | null) {}
 
@@ -112,6 +114,14 @@ export class MemoryStore implements GameStore {
     const run = this.runs.get(runId)!;
     if (run.finishedAt === null) Object.assign(run, { finishedAt: at, score });
     return run.score;
+  }
+
+  async addFeedback(dailySetId: string, rating: number): Promise<void> {
+    this.feedback.push({ dailySetId, rating });
+  }
+
+  async addSuggestion(playerId: string, text: string): Promise<void> {
+    this.suggestions.push({ playerId, text });
   }
 
   private slot(runId: string, position: number) {

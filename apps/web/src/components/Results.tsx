@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { fmt, plural, ar } from '@/i18n/ar';
 import { BellCurve } from './BellCurve';
 import { Countdown } from './Countdown';
+import { Feedback } from './Feedback';
 import { PlayerStats } from './PlayerStats';
 import { ShareButtons } from './ShareButtons';
 import { OUTCOME_TEXT } from './tier-style';
@@ -56,6 +57,8 @@ export function Results({ data }: { data: FinishResponse }) {
           ))}
         </ol>
       </section>
+
+      <Feedback dayNumber={data.dayNumber} />
 
       <footer className="flex flex-col items-center gap-4 text-center">
         <Countdown resetsAt={data.resetsAt} />

@@ -2,7 +2,9 @@ import {
   PLAYER_ID_HEADER,
   type AnswerRequest,
   type AnswerResponse,
+  type FeedbackRequest,
   type FinishResponse,
+  type SuggestRequest,
   type ShowPromptResponse,
   type StartRunResponse,
   type TodayResponse,
@@ -31,7 +33,8 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     throw new ApiError(res.status, data.error ?? res.statusText);
   }
-  return (await res.json()) as T;
+  // 204 No Content (feedback, suggest) has no body to parse.
+  return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
 export const api = {
@@ -43,4 +46,6 @@ export const api = {
   answer: (runId: string, req: AnswerRequest) =>
     call<AnswerResponse>('POST', `/run/${runId}/answer`, req),
   finish: (runId: string) => call<FinishResponse>('POST', `/run/${runId}/finish`),
+  feedback: (req: FeedbackRequest) => call<void>('POST', '/feedback', req),
+  suggest: (req: SuggestRequest) => call<void>('POST', '/suggest', req),
 };

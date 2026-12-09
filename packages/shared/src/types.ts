@@ -97,6 +97,19 @@ export interface FinishResponse {
   receipt: string;
 }
 
+/** Result-screen rating of today's set, 1–5 (§3.3). */
+export interface FeedbackRequest {
+  rating: number;
+}
+
+/** A player's idea for a future prompt (§3.3); see SUGGESTION_MAX_LENGTH. */
+export interface SuggestRequest {
+  text: string;
+  turnstileToken?: string;
+}
+
+export const SUGGESTION_MAX_LENGTH = 200;
+
 export interface ApiError {
   error: string;
 }

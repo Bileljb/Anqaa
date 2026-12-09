@@ -90,6 +90,59 @@ describe('HTTP API', () => {
   });
 });
 
+describe('feedback and suggestions', () => {
+  const fresh = () =>
+    createApp(
+      new GameService(config, { store, counters: new MemoryCounters() }, () => (now += 2000)),
+    );
+
+  it('stores a 1–5 rating for today and refuses anything else', async () => {
+    const before = store.feedback.length;
+    await request(app)
+      .post('/api/feedback')
+      .set(PLAYER_ID_HEADER, PLAYER)
+      .send({ rating: 4 })
+      .expect(204);
+    expect(store.feedback.at(-1)?.rating).toBe(4);
+    // A fresh app per request so the 5-per-hour limit does not answer first.
+    for (const rating of [0, 6, 2.5, '5', null])
+      await request(fresh())
+        .post('/api/feedback')
+        .set(PLAYER_ID_HEADER, PLAYER)
+        .send({ rating })
+        .expect(400);
+    await request(app).post('/api/feedback').send({ rating: 3 }).expect(400);
+    expect(store.feedback.length).toBe(before + 1);
+  });
+
+  it('stores a cleaned suggestion and refuses empty or long text', async () => {
+    await request(app)
+      .post('/api/suggest')
+      .set(PLAYER_ID_HEADER, PLAYER)
+      .send({ text: '  اذكر   نوعًا من التمور \n' })
+      .expect(204);
+    expect(store.suggestions.at(-1)).toEqual({ playerId: PLAYER, text: 'اذكر نوعًا من التمور' });
+    for (const text of ['  ', 'x'.repeat(201), 42])
+      await request(fresh())
+        .post('/api/suggest')
+        .set(PLAYER_ID_HEADER, PLAYER)
+        .send({ text })
+        .expect(400);
+  });
+
+  it('needs the human check for suggestions', async () => {
+    const gated = createApp(
+      new GameService(config, { store, counters: new MemoryCounters() }, () => (now += 2000)),
+      { humanCheck: async (token) => token === 'ok' },
+    );
+    await request(gated)
+      .post('/api/suggest')
+      .set(PLAYER_ID_HEADER, PLAYER)
+      .send({ text: 'فكرة جيدة' })
+      .expect(403);
+  });
+});
+
 describe('todayMaxAge', () => {
   it('never lets a cached /today outlive the daily reset', () => {
     const reset = '2026-12-09T21:00:00.000Z';

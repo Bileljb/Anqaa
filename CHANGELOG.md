@@ -11,6 +11,7 @@
 - V1.6: streak (current and longest), played, average and best on the result screen, from a per-device score history in `localStorage` (validated on read; works without storage for the visit). Countdown to the next set, then a play link; `/run/:id/finish` now returns `resetsAt`. Stats math (`parseHistory`, `recordScore`, `summarize`) in `packages/shared`.
 - V1.6 follow-up (design pass): the home page knows from this device whether today is played: "see your result", countdown and stats, or a streak reminder; tier legend (bird, flavor, points) on the home page; favicon; friendlier no-set screen. Dev-only `admin prompts recycle` (USED → APPROVED) to replay the 7 V0 prompts. Checked with a full run in a 360×800 browser.
 - V1.7: Cloudflare Turnstile on `run/start` (invisible widget, fresh token per start; 403 without a valid token; `TURNSTILE_SECRET` required in production; lets starts through when Cloudflare is unreachable). In-process fixed-window rate limits per IP and per player with 429 + `Retry-After`; `TRUST_PROXY` setting. `/today` cache headers capped at the daily reset. The Cloudflare zone is deferred until there is a domain (no-budget decision, spec §18).
+- V1.5 follow-up: 1–5 rating of the set and a prompt-suggestion box on the result screen (spec §3.3); `POST /feedback` and `POST /suggest` (Turnstile, rate limits, whitespace-collapsed 3–200 chars); `admin feedback` and `admin suggestions list/mark`.
 
 ## V0
 

@@ -89,4 +89,8 @@ export interface GameStore {
   timeout(runId: string, positions: number[], at: Date): Promise<void>;
   /** Sets the final score once; returns the stored score. */
   finishRun(runId: string, score: number, at: Date): Promise<number>;
+  /** Stores a 1–5 rating of the set (§3.3). */
+  addFeedback(dailySetId: string, rating: number): Promise<void>;
+  /** Stores a player's prompt idea for the admin review queue (§10). */
+  addSuggestion(playerId: string, text: string): Promise<void>;
 }
