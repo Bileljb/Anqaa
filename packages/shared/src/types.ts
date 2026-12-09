@@ -89,6 +89,8 @@ export interface FinishResponse {
   histogram: number[];
   sample: number;
   perPrompt: PromptResult[];
+  /** ISO instant of the next daily reset, for the next-set countdown. */
+  resetsAt: string;
   /** Signed receipt for the final score (§7), for shares and leaderboards. */
   receipt: string;
 }

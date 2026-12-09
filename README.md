@@ -103,6 +103,8 @@ Priors of `USED` and `RETIRED` prompts are frozen. The API picks up changes with
 
 After finishing, players see the score bell curve with their marker, "better than X% of today's players" with the sample size, how many others chose each of their answers, and the top 5 answers per prompt (banned words filtered). Link previews use the static [apps/web/public/og.png](apps/web/public/og.png). After changing its design or strings, regenerate it with `pnpm --filter @anqa/web og` (needs an Arabic-capable system font) and commit the PNG. Set `PUBLIC_BASE_URL` so `og:image` is an absolute public URL; without it, Next falls back to `localhost`.
 
+Below the share buttons: streak, games played, average and best score, kept per device in `localStorage` (`anqa.history`, day number → score; synced with accounts in V2.1), and a countdown to the next set from the server's `resetsAt`.
+
 ## Game notes
 
 - The API serves the `DailySet` scheduled for today (`admin schedule`); with none, `/today` and `/run/start` answer 503 and the web app says to come back later. Runs, answers and counts live in Postgres (counts move to Redis in V1.4).

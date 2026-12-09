@@ -9,6 +9,8 @@ import {
 import Link from 'next/link';
 import { fmt, plural, ar } from '@/i18n/ar';
 import { BellCurve } from './BellCurve';
+import { Countdown } from './Countdown';
+import { PlayerStats } from './PlayerStats';
 import { ShareButtons } from './ShareButtons';
 import { OUTCOME_TEXT } from './tier-style';
 
@@ -44,6 +46,8 @@ export function Results({ data }: { data: FinishResponse }) {
 
       <ShareButtons text={shareText} />
 
+      <PlayerStats dayNumber={data.dayNumber} score={data.score} />
+
       <section>
         <h2 className="mb-3 text-lg font-bold">{ar.results.yourAnswers}</h2>
         <ol className="divide-y divide-white/10 rounded-2xl bg-white/5">
@@ -54,7 +58,7 @@ export function Results({ data }: { data: FinishResponse }) {
       </section>
 
       <footer className="flex flex-col items-center gap-4 text-center">
-        <p className="text-dawn">{ar.results.comeBack}</p>
+        <Countdown resetsAt={data.resetsAt} />
         <Link href="/" className="text-ink-soft underline underline-offset-4 hover:text-ink">
           {ar.results.home}
         </Link>

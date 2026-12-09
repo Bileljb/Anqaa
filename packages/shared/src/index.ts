@@ -4,6 +4,7 @@ export * from './normalize';
 export * from './results';
 export * from './scoring';
 export * from './share';
+export * from './stats';
 export * from './tiers';
 export * from './tiers.config';
 export * from './types';

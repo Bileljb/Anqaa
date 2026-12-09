@@ -88,8 +88,19 @@ export const ar = {
     } satisfies PluralForms,
     top5: 'الأكثر اختيارًا',
     top5Empty: 'لا أجوبة بعد.',
-    comeBack: 'عد غدًا لتحدٍّ جديد.',
     home: 'الصفحة الرئيسية',
+  },
+  stats: {
+    title: 'إحصاءاتك',
+    streak: 'أيام متتالية',
+    played: 'مرات اللعب',
+    average: 'المعدل',
+    best: 'الأفضل',
+    maxStreak: 'أطول سلسلة لك: {n}',
+  },
+  countdown: {
+    next: 'التحدي القادم بعد',
+    ready: 'تحدٍّ جديد جاهز! العب الآن',
   },
   share: {
     title: 'شارك نتيجتك',

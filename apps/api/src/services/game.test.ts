@@ -413,6 +413,7 @@ describe('finish', () => {
     expect(f.histogram[2]).toBe(1);
     expect(f.perPrompt[0]).toMatchObject({ display: 'القاهرة', othersCount: 1 });
     expect(f.perPrompt[0]!.top5).toEqual([{ display: 'القاهرة', count: 2 }]);
+    expect(f.resetsAt).toBe('2026-12-07T21:00:00.000Z');
     expect(verifyReceipt(f.receipt, config.receiptSecret)).toMatchObject({
       round: 0,
       runId,

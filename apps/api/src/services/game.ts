@@ -257,6 +257,7 @@ export class GameService {
       histogram: stats.histogram,
       sample: stats.sample,
       perPrompt,
+      resetsAt: nextResetAt(new Date(this.now()), this.config.dayTz).toISOString(),
       receipt: this.receipt(day, run, 0, score),
     };
   }
