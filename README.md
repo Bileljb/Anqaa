@@ -137,6 +137,10 @@ Below the share buttons: streak, games played, average and best score, kept per 
 
 The content pages are static HTML with unique titles and descriptions, canonical URLs, Open Graph and Twitter tags (`apps/web/src/lib/seo.ts`). `/play` is `noindex`, and `robots.txt` disallows `/play`, `/api/` and `/admin`. `sitemap.xml` lists the indexable pages. Both use `PUBLIC_BASE_URL`, so set it before building for production. For Search Console, add the site as a URL-prefix property, put the HTML-tag token in `GOOGLE_SITE_VERIFICATION`, rebuild, verify, then submit `/sitemap.xml`. To check the SEO score: `npx lighthouse <url> --only-categories=seo` (target ≥ 90).
 
+### End-to-end tests
+
+`pnpm test:e2e` runs Playwright (`e2e/`) at 360×800: home RTL and no-JS content, a full run to the result screen, share and copy text, the IME Enter guard, and unknown-answer retry. It starts an in-memory API (`pnpm --filter @anqa/api e2e-server`, V0 seed prompts, no DB) on :4100 and a production web build on :3100. Locally, `PW_CHANNEL=msedge pnpm test:e2e` uses the installed Edge; otherwise run `pnpm exec playwright install chromium` once. CI runs it as a separate job.
+
 ## Game notes
 
 - The API serves the `DailySet` scheduled for today (`admin schedule`); with none, `/today` and `/run/start` answer 503 and the web app says to come back later. Runs, answers and counts live in Postgres (counts move to Redis in V1.4).

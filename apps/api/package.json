@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "e2e-server": "tsx src/e2e-server.ts",
     "start": "tsx src/index.ts",
     "typecheck": "prisma generate && tsc -p tsconfig.json",
     "db:generate": "prisma generate",
