@@ -145,6 +145,10 @@ The content pages are static HTML with unique titles and descriptions, canonical
 
 [k6](https://k6.io) scripts for the V1 targets: `k6 run -e BASE_URL=https://<web> scripts/load/today.js` (100 req/s on `/api/today`, through the CDN) and `k6 run -e BASE_URL=https://<api> scripts/load/answer.js` (50 req/s on `/answer`). Run the answer test only against a staging API, with Turnstile test keys and the load machine's IP in `RATE_LIMIT_EXEMPT_IPS`, because it creates real runs. Not run yet: there is no deployment.
 
+### Content (V1.C)
+
+The prompt bank is `PROMPT_BANK` in `packages/content` (V0 plus the V1 drafts in `v1-easy.ts`, `v1-medium.ts`, `v1-hard.ts`); `pnpm --filter @anqa/api db:seed` loads it, and new prompts arrive as DRAFT. Review a prompt with `admin prompts list --status DRAFT` and `priors export review.csv`, fix the source file, re-seed, then `admin prompts approve <slug>`. Content tests check every prompt for alias collisions, priors summing to at most 1, letter rules and the 30-answer gate. 59 prompts cover about 7 days (medium prompts are the bottleneck); the 14-day look-ahead needs about 98.
+
 ## Game notes
 
 - The API serves the `DailySet` scheduled for today (`admin schedule`); with none, `/today` and `/run/start` answer 503 and the web app says to come back later. Runs, answers and counts live in Postgres (counts move to Redis in V1.4).
