@@ -6,6 +6,7 @@ export const ar = {
   tagline: 'كلما ندر جوابك، علا طيرانك',
   meta: {
     description: 'لعبة يومية: سبعة أسئلة، وكلما كان جوابك أندر ارتفعت نقاطك.',
+    ogAlt: 'عنقاء: لعبة يومية من سبعة أسئلة',
   },
   home: {
     start: 'ابدأ تحدي اليوم',
@@ -65,6 +66,28 @@ export const ar = {
     } satisfies Record<BandId, string>,
     yourAnswers: 'أجوبتك',
     noAnswer: '—',
+    distribution: 'توزيع نتائج لاعبي اليوم، وموقعك بينهم',
+    you: 'أنت',
+    betterThan: 'أفضل من {p}٪ من لاعبي اليوم',
+    firstToFinish: 'أنت أول من أنهى تحدي اليوم!',
+    sample: {
+      zero: '',
+      one: 'من بين لاعب واحد',
+      two: 'من بين لاعبَين',
+      few: 'من بين {n} لاعبين',
+      many: 'من بين {n} لاعبًا',
+      other: 'من بين {n} لاعب',
+    } satisfies PluralForms,
+    othersChose: {
+      zero: 'لم يختره أحد غيرك بعد',
+      one: 'اختاره لاعب واحد آخر',
+      two: 'اختاره لاعبان آخران',
+      few: 'اختاره {n} لاعبين آخرين',
+      many: 'اختاره {n} لاعبًا آخر',
+      other: 'اختاره {n} لاعب آخر',
+    } satisfies PluralForms,
+    top5: 'الأكثر اختيارًا',
+    top5Empty: 'لا أجوبة بعد.',
     comeBack: 'عد غدًا لتحدٍّ جديد.',
     home: 'الصفحة الرئيسية',
   },
@@ -78,6 +101,15 @@ export const ar = {
     copied: 'تم النسخ ✓',
   },
 };
+
+/** One string per Arabic plural category (CLDR), `{n}` filled in by `plural`. */
+export type PluralForms = Record<Intl.LDMLPluralRule, string>;
+
+const arPlural = new Intl.PluralRules('ar');
+
+export function plural(forms: PluralForms, n: number): string {
+  return fmt(forms[arPlural.select(n)], { n });
+}
 
 /** Replaces `{name}` placeholders. */
 export function fmt(template: string, values: Record<string, string | number>): string {

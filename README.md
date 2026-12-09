@@ -99,6 +99,10 @@ pnpm --filter @anqa/api priors import priors.csv [--normalize]
 
 Priors of `USED` and `RETIRED` prompts are frozen. The API picks up changes within 60 s.
 
+### Result screen and OG image (V1.5)
+
+After finishing, players see the score bell curve with their marker, "better than X% of today's players" with the sample size, how many others chose each of their answers, and the top 5 answers per prompt (banned words filtered). Link previews use the static [apps/web/public/og.png](apps/web/public/og.png). After changing its design or strings, regenerate it with `pnpm --filter @anqa/web og` (needs an Arabic-capable system font) and commit the PNG. Set `PUBLIC_BASE_URL` so `og:image` is an absolute public URL; without it, Next falls back to `localhost`.
+
 ## Game notes
 
 - The API serves the `DailySet` scheduled for today (`admin schedule`); with none, `/today` and `/run/start` answer 503 and the web app says to come back later. Runs, answers and counts live in Postgres (counts move to Redis in V1.4).
@@ -122,4 +126,4 @@ pnpm tunnel    # prints https://<random>.trycloudflare.com — share that link
 - The game only works while the PC is on and both commands are running. Turn off sleep for the playtest.
 - The quick-tunnel URL changes every time `pnpm tunnel` restarts, so send the new link after a restart.
 - Restarting `pnpm serve` wipes today's runs and rarity counts (state is in memory).
-- The share text links to the page origin the player is on. Set `PUBLIC_BASE_URL` in `.env` to pin a fixed link instead.
+- The share text links to the page origin the player is on. Set `PUBLIC_BASE_URL` in `.env` to pin a fixed link instead (it also makes the link-preview image absolute).

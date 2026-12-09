@@ -1,6 +1,7 @@
 export * from './day';
 export * from './fuzzy';
 export * from './normalize';
+export * from './results';
 export * from './scoring';
 export * from './share';
 export * from './tiers';

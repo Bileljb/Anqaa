@@ -4,9 +4,11 @@ import {
   TIMEOUT_EMOJI,
   buildShareText,
   type FinishResponse,
+  type PromptResult,
 } from '@anqa/shared';
 import Link from 'next/link';
-import { fmt, ar } from '@/i18n/ar';
+import { fmt, plural, ar } from '@/i18n/ar';
+import { BellCurve } from './BellCurve';
 import { ShareButtons } from './ShareButtons';
 import { OUTCOME_TEXT } from './tier-style';
 
@@ -33,33 +35,21 @@ export function Results({ data }: { data: FinishResponse }) {
         </p>
       </header>
 
+      <BellCurve
+        score={data.score}
+        percentile={data.percentile}
+        histogram={data.histogram}
+        sample={data.sample}
+      />
+
       <ShareButtons text={shareText} />
 
       <section>
         <h2 className="mb-3 text-lg font-bold">{ar.results.yourAnswers}</h2>
         <ol className="divide-y divide-white/10 rounded-2xl bg-white/5">
-          {data.perPrompt.map((p) => {
-            const o = p.outcome;
-            return (
-              <li key={p.position} className="flex items-center gap-3 p-4">
-                <span aria-hidden className="text-2xl">
-                  {o === 'timeout' ? TIMEOUT_EMOJI : TIER_EMOJI[o]}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm text-ink-soft">{p.prompt}</p>
-                  <p className="truncate font-bold" dir="auto">
-                    {p.display ?? ar.results.noAnswer}
-                  </p>
-                </div>
-                <div className="text-end">
-                  <p className={`text-sm font-bold ${OUTCOME_TEXT[o]}`}>
-                    {o === 'timeout' ? ar.play.timeout : ar.tiers[o].name}
-                  </p>
-                  <p className="font-bold tabular-nums">{p.points}</p>
-                </div>
-              </li>
-            );
-          })}
+          {data.perPrompt.map((p) => (
+            <PromptRow key={p.position} p={p} />
+          ))}
         </ol>
       </section>
 
@@ -70,5 +60,58 @@ export function Results({ data }: { data: FinishResponse }) {
         </Link>
       </footer>
     </div>
+  );
+}
+
+function PromptRow({ p }: { p: PromptResult }) {
+  const o = p.outcome;
+  return (
+    <li className="flex flex-col gap-2 p-4">
+      <div className="flex items-center gap-3">
+        <span aria-hidden className="text-2xl">
+          {o === 'timeout' ? TIMEOUT_EMOJI : TIER_EMOJI[o]}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm text-ink-soft">{p.prompt}</p>
+          <p className="truncate font-bold" dir="auto">
+            {p.display ?? ar.results.noAnswer}
+          </p>
+          {p.display !== null && (
+            <p className="text-xs text-ink-soft">{plural(ar.results.othersChose, p.othersCount)}</p>
+          )}
+        </div>
+        <div className="text-end">
+          <p className={`text-sm font-bold ${OUTCOME_TEXT[o]}`}>
+            {o === 'timeout' ? ar.play.timeout : ar.tiers[o].name}
+          </p>
+          <p className="font-bold tabular-nums">{p.points}</p>
+        </div>
+      </div>
+      <details className="group text-sm">
+        <summary className="cursor-pointer select-none text-ink-soft hover:text-ink">
+          {ar.results.top5}
+        </summary>
+        {p.top5.length === 0 ? (
+          <p className="mt-2 text-ink-soft">{ar.results.top5Empty}</p>
+        ) : (
+          <ol className="mt-2 flex flex-col gap-1">
+            {p.top5.map((t, i) => (
+              <li
+                key={t.display}
+                className={`flex justify-between rounded-lg px-3 py-1 ${
+                  t.display === p.display ? 'bg-dawn/15 font-bold text-dawn' : 'bg-white/5'
+                }`}
+              >
+                <span className="flex gap-2">
+                  <span className="tabular-nums text-ink-soft">{i + 1}</span>
+                  <bdi>{t.display}</bdi>
+                </span>
+                <span className="tabular-nums text-ink-soft">{t.count}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </details>
+    </li>
   );
 }
