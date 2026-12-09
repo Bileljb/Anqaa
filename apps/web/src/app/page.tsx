@@ -1,5 +1,6 @@
 import { TIER_EMOJI, TIER_IDS, TIER_POINTS } from '@anqa/shared';
 import { HomeStatus } from '@/components/HomeStatus';
+import { StorageNotice } from '@/components/StorageNotice';
 import { OUTCOME_TEXT } from '@/components/tier-style';
 import { fmt, plural, ar } from '@/i18n/ar';
 
@@ -46,6 +47,8 @@ export default function HomePage() {
           ))}
         </ul>
       </section>
+
+      <StorageNotice />
     </div>
   );
 }

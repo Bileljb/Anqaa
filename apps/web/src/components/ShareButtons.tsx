@@ -3,6 +3,7 @@
 import { shareIntentUrls, withShareLink } from '@anqa/shared';
 import { useEffect, useState } from 'react';
 import { ar } from '@/i18n/ar';
+import { track } from '@/lib/analytics';
 
 /** PUBLIC_BASE_URL when set; otherwise whatever origin the player is on (e.g. the tunnel URL). */
 function siteUrl(): string {
@@ -27,7 +28,10 @@ export function ShareButtons({ text }: { text: string }) {
   const links = shareIntentUrls(text, url);
   const full = withShareLink(text, url);
 
+  const clicked = (channel: string) => track({ name: 'share_click', data: { channel } });
+
   async function nativeShare() {
+    clicked('native');
     try {
       await navigator.share({ text: full });
     } catch {
@@ -36,6 +40,7 @@ export function ShareButtons({ text }: { text: string }) {
   }
 
   async function copy() {
+    clicked('copy');
     try {
       await navigator.clipboard.writeText(full);
       setCopied(true);
@@ -50,6 +55,7 @@ export function ShareButtons({ text }: { text: string }) {
       <h2 className="text-center text-lg font-bold">{ar.share.title}</h2>
       <a
         href={links.whatsapp}
+        onClick={() => clicked('whatsapp')}
         target="_blank"
         rel="noopener noreferrer"
         className={`${BTN} bg-[#25d366] text-night hover:brightness-110`}
@@ -59,6 +65,7 @@ export function ShareButtons({ text }: { text: string }) {
       <div className="grid grid-cols-2 gap-3">
         <a
           href={links.telegram}
+          onClick={() => clicked('telegram')}
           target="_blank"
           rel="noopener noreferrer"
           className={`${BTN} bg-white/10 hover:bg-white/20`}
@@ -67,6 +74,7 @@ export function ShareButtons({ text }: { text: string }) {
         </a>
         <a
           href={links.x}
+          onClick={() => clicked('x')}
           target="_blank"
           rel="noopener noreferrer"
           className={`${BTN} bg-white/10 hover:bg-white/20`}

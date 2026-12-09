@@ -19,6 +19,8 @@ export interface Config {
   turnstileSecret: string;
   /** Express `trust proxy` setting, so rate limits see the player's IP behind proxies. */
   trustProxy: string;
+  /** Sentry DSN for error reports (V1.8). Empty: off. */
+  sentryDsn: string;
 }
 
 /** Minimum RECEIPT_SECRET length accepted in production. */
@@ -43,6 +45,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     turnstileSecret: env.TURNSTILE_SECRET ?? '',
     // Dev: the Next.js proxy on localhost forwards X-Forwarded-For. Set per host in production.
     trustProxy: env.TRUST_PROXY || 'loopback',
+    sentryDsn: env.SENTRY_DSN ?? '',
   };
 }
 

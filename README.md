@@ -123,6 +123,12 @@ Below the share buttons: streak, games played, average and best score, kept per 
 - **`/today` caching**: `max-age` up to 30 s and `s-maxage` up to 60 s, never past the daily reset.
 - The Cloudflare zone (WAF, edge cache) needs a custom domain and waits for one.
 
+### Analytics, errors and privacy (V1.8)
+
+- **Umami** (cookieless): set `UMAMI_WEBSITE_ID` (and `UMAMI_SRC` when self-hosting). Events: `run_start`, `prompt_answered{tier}`, `run_finish{score}`, `share_click{channel}`; never answers or free text. Players can opt out on `/privacy`.
+- **Sentry**: `SENTRY_DSN` (API) and `SENTRY_DSN_WEB` (browser, loaded lazily). Bodies, headers, cookies, query strings, user info and stack-frame variables are not collected, so raw answers never reach Sentry.
+- `/privacy` explains what is stored; a one-time notice on the home page links to it. Personalised ads will need a certified consent platform first (§13).
+
 ## Game notes
 
 - The API serves the `DailySet` scheduled for today (`admin schedule`); with none, `/today` and `/run/start` answer 503 and the web app says to come back later. Runs, answers and counts live in Postgres (counts move to Redis in V1.4).

@@ -5,6 +5,7 @@ import { createDb } from './db/client';
 import { PrismaStore } from './db/prisma-store';
 import { RedisCounters } from './db/redis-counters';
 import { loadEnvFiles } from './env';
+import { flushMonitoring, initMonitoring, reportError } from './lib/monitoring';
 import { MemoryRateLimiter } from './lib/rate-limit';
 import { noHumanCheck, turnstileCheck } from './lib/turnstile';
 import { MemoryCounters } from './services/counters';
@@ -16,6 +17,8 @@ loadEnvFiles();
 const config = loadConfig();
 // Throws (refusing to start) on unsafe production settings.
 for (const warning of checkConfig(config)) console.warn(`WARNING: ${warning}`);
+if (initMonitoring(config.sentryDsn, process.env.NODE_ENV ?? 'development'))
+  console.log('error reporting: Sentry');
 const store = new PrismaStore(createDb());
 const counters = config.redisUrl
   ? new RedisCounters(new Redis(config.redisUrl, { maxRetriesPerRequest: 2 }), store)
@@ -29,18 +32,20 @@ const app = createApp(new GameService(config, { store, counters, rejects }), {
   humanCheck: config.turnstileSecret ? turnstileCheck(config.turnstileSecret) : noHumanCheck,
   limiter: new MemoryRateLimiter(),
   trustProxy: config.trustProxy,
+  onUnexpectedError: reportError,
 });
 const server = app.listen(config.port, () => {
   console.log(`anqa api listening on :${config.port} (DAY_TZ=${config.dayTz})`);
 });
 
-// Flush counts still in Redis and buffered rejects before exiting (§8.6).
+// Flush counts still in Redis, buffered rejects and error reports before exiting (§8.6).
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.once(signal, () => {
     server.close();
     const done = Promise.all([
       counters instanceof RedisCounters ? counters.stop() : undefined,
       rejects.stop(),
+      flushMonitoring(),
     ]);
     done
       .catch((err: unknown) => console.error('final flush failed', err))

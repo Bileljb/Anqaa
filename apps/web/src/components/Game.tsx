@@ -12,6 +12,7 @@ import {
 import Link from 'next/link';
 import { fmt, ar } from '@/i18n/ar';
 import { api, ApiError } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import { turnstileToken } from '@/lib/turnstile';
 import { Results } from './Results';
 import { TierReveal, type RevealResult } from './TierReveal';
@@ -41,9 +42,12 @@ export function Game() {
 
   const fail = useCallback(() => setPhase({ kind: 'error' }), []);
 
-  const finish = useCallback(async () => {
+  /** `justPlayed` is false when an already finished run is reopened (not a new completion). */
+  const finish = useCallback(async (justPlayed: boolean) => {
     setPhase({ kind: 'loading' });
-    setPhase({ kind: 'results', data: await api.finish(runId.current!) });
+    const data = await api.finish(runId.current!);
+    if (justPlayed) track({ name: 'run_finish', data: { score: data.score } });
+    setPhase({ kind: 'results', data });
   }, []);
 
   const showPrompt = useCallback(async (n: number) => {
@@ -76,8 +80,12 @@ export function Game() {
       setPhase({ kind: 'loading' });
       const run = await api.start(await turnstileToken());
       runId.current = run.runId;
-      if (run.finished || run.nextPosition === null) await finish();
-      else await showPrompt(run.nextPosition);
+      if (run.finished || run.nextPosition === null) {
+        await finish(!run.finished);
+        return;
+      }
+      if (run.nextPosition === 1) track({ name: 'run_start' });
+      await showPrompt(run.nextPosition);
     } catch (e) {
       // 503: no set is scheduled for today yet.
       if (e instanceof ApiError && e.status === 503) setPhase({ kind: 'noSet' });
@@ -94,7 +102,7 @@ export function Game() {
   const next = useCallback(
     async (fromN: number) => {
       try {
-        if (fromN >= PROMPTS_PER_DAY) await finish();
+        if (fromN >= PROMPTS_PER_DAY) await finish(true);
         else await showPrompt(fromN + 1);
       } catch {
         fail();
@@ -102,6 +110,14 @@ export function Game() {
     },
     [fail, finish, showPrompt],
   );
+
+  // One event per settled prompt, whichever path settled it.
+  const revealed = phase.kind === 'reveal' ? phase : null;
+  useEffect(() => {
+    if (!revealed) return;
+    const tier = revealed.result === 'timeout' ? 'timeout' : revealed.result.tier;
+    track({ name: 'prompt_answered', data: { tier } });
+  }, [revealed]);
 
   const onExpire = useCallback(() => {
     // An in-flight answer decides the outcome; otherwise the prompt is lost.

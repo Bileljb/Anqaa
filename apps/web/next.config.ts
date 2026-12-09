@@ -14,6 +14,10 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_BASE_URL: process.env.PUBLIC_BASE_URL ?? '',
     // Public Turnstile site key (§8.7); empty = no widget (the API then needs no token in dev).
     NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY ?? '',
+    // V1.8, each optional: Umami analytics and browser error reports (Sentry DSNs are public).
+    NEXT_PUBLIC_UMAMI_WEBSITE_ID: process.env.UMAMI_WEBSITE_ID ?? '',
+    NEXT_PUBLIC_UMAMI_SRC: process.env.UMAMI_SRC ?? '',
+    NEXT_PUBLIC_SENTRY_DSN: process.env.SENTRY_DSN_WEB ?? '',
   },
   // Linting runs once at the repo root (`pnpm lint`).
   eslint: { ignoreDuringBuilds: true },

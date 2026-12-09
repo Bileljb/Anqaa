@@ -10,6 +10,8 @@ export interface AppOptions {
   limiter?: MemoryRateLimiter;
   /** Express `trust proxy` value (see Config.trustProxy). */
   trustProxy?: string;
+  /** Called with errors that become a 500 (error reporting). */
+  onUnexpectedError?: (err: unknown) => void;
 }
 
 export function createApp(game: GameService, options: AppOptions = {}): express.Express {
@@ -44,6 +46,7 @@ export function createApp(game: GameService, options: AppOptions = {}): express.
     }
     // Log the error only: request bodies hold raw player input (§0 rule 6).
     console.error(err);
+    options.onUnexpectedError?.(err);
     res.status(500).json({ error: 'internal error' });
   };
   app.use(onError);

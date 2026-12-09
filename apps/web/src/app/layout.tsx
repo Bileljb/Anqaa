@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Cairo } from 'next/font/google';
+import { Monitoring } from '@/components/Monitoring';
 import { ar } from '@/i18n/ar';
 import './globals.css';
 
@@ -45,6 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 py-6">
           {children}
         </main>
+        <Monitoring />
       </body>
     </html>
   );
