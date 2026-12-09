@@ -1,8 +1,12 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { HomeStatus } from '@/components/HomeStatus';
 import { StorageNotice } from '@/components/StorageNotice';
 import { TierLegend } from '@/components/TierLegend';
 import { fmt, ar } from '@/i18n/ar';
+import { pageMetadata } from '@/lib/seo';
+
+export const metadata: Metadata = pageMetadata({ description: ar.meta.description, path: '/' });
 
 const PROMPT_SECONDS = Number(process.env.PROMPT_SECONDS ?? 30);
 

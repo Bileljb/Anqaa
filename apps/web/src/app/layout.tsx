@@ -3,6 +3,7 @@ import { Cairo } from 'next/font/google';
 import { Monitoring } from '@/components/Monitoring';
 import { SiteFooter } from '@/components/SiteFooter';
 import { ar } from '@/i18n/ar';
+import { OG_IMAGE, SITE_URL } from '@/lib/seo';
 import './globals.css';
 
 const cairo = Cairo({
@@ -11,16 +12,17 @@ const cairo = Cairo({
   variable: '--font-cairo',
 });
 
-const OG_IMAGE = { url: '/og.png', width: 1200, height: 630, alt: ar.meta.ogAlt };
+const GOOGLE_VERIFICATION = process.env.GOOGLE_SITE_VERIFICATION;
 
+/**
+ * Site-wide defaults (§19). Content pages set their own title, description, canonical URL and
+ * Open Graph tags through pageMetadata; the static og:image becomes per-score in V2 (§8.8).
+ */
 export const metadata: Metadata = {
-  // Absolute og:image URLs need the public origin; unset → Next falls back to localhost.
-  ...(process.env.NEXT_PUBLIC_BASE_URL && {
-    metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL),
-  }),
+  // Absolute canonical and og:image URLs need the public origin (PUBLIC_BASE_URL).
+  metadataBase: new URL(SITE_URL),
   title: { default: `${ar.brand} — ${ar.tagline}`, template: `%s · ${ar.brand}` },
   description: ar.meta.description,
-  // Static image in V1; dynamic per-score image in V2 (§8.8).
   openGraph: {
     type: 'website',
     locale: 'ar_SA',
@@ -30,8 +32,7 @@ export const metadata: Metadata = {
     images: [OG_IMAGE],
   },
   twitter: { card: 'summary_large_image', images: [OG_IMAGE] },
-  // V0 prototype: keep everything out of search until V1.10 (§19.6).
-  robots: { index: false, follow: false },
+  ...(GOOGLE_VERIFICATION && { verification: { google: GOOGLE_VERIFICATION } }),
 };
 
 export const viewport: Viewport = {

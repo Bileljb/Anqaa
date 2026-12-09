@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { ProsePage } from '@/components/ProsePage';
 import { TierLegend } from '@/components/TierLegend';
@@ -6,11 +7,11 @@ import { pages } from '@/i18n/ar-pages';
 
 const p = pages.howToPlay;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: p.title,
   description: p.description,
-  alternates: { canonical: '/how-to-play' },
-};
+  path: '/how-to-play',
+});
 
 export default function HowToPlayPage() {
   return (

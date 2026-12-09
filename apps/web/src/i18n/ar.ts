@@ -31,6 +31,7 @@ export const ar = {
     ],
   },
   play: {
+    title: 'تحدي اليوم',
     loading: 'لحظة…',
     promptOf: 'السؤال {n} من {total}',
     placeholder: 'اكتب جوابك…',

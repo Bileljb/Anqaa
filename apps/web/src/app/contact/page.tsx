@@ -1,15 +1,16 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import { pages } from '@/i18n/ar-pages';
 
 const c = pages.contact;
 // Set CONTACT_EMAIL before launch (AdSense and the privacy page rely on a working contact).
 const EMAIL = process.env.CONTACT_EMAIL;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: c.title,
   description: c.description,
-  alternates: { canonical: '/contact' },
-};
+  path: '/contact',
+});
 
 export default function ContactPage() {
   return (

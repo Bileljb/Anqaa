@@ -75,6 +75,8 @@ export const pages = {
   },
   about: {
     title: 'عن عنقاء',
+    /** Browser tab / search title; the brand is appended, so it must not repeat it. */
+    metaTitle: 'من نحن',
     description: 'عنقاء لعبة كلمات يومية عربية مجانية تكافئ الأجوبة النادرة.',
     sections: [
       {

@@ -14,6 +14,7 @@
 - V1.5 follow-up: 1–5 rating of the set and a prompt-suggestion box on the result screen (spec §3.3); `POST /feedback` and `POST /suggest` (Turnstile, rate limits, whitespace-collapsed 3–200 chars); `admin feedback` and `admin suggestions list/mark`.
 - V1.8: Umami analytics (opt-in by env, cookieless; `run_start`, `prompt_answered`, `run_finish`, `share_click`, counted once per event) with an opt-out on the privacy page; Sentry for API and browser with request data, user info and frame variables off; Arabic privacy page and a one-time storage notice on the home page.
 - V1.9: original Arabic How-to-play (rules, timer, accepted spellings, results, streak, tips, FAQ), About (name, makers), Contact (`CONTACT_EMAIL`), Terms pages; shared prose layout and tier legend; site footer on every page; `ads.txt` placeholder.
+- V1.10: content pages indexable with unique titles/descriptions, canonical URLs and per-page Open Graph/Twitter tags; `/play` noindex; `robots.txt` and `sitemap.xml` from `PUBLIC_BASE_URL`; Search Console verification via `GOOGLE_SITE_VERIFICATION`. Checked on a production build: every content page serves its full text without JavaScript. Lighthouse not run yet.
 
 ## V0
 

@@ -4,7 +4,7 @@ A daily Arabic rarity game: 7 prompts a day, the rarer your (valid) answer, the 
 
 ## Status
 
-Phase **V0 — prototype**: in-memory API, 7 hard-coded prompts, RTL play flow and results screen. No database, no accounts.
+Phase **V1 — public MVP**, in progress. Postgres (Neon) and Redis (Upstash) back the API. The game, result screen, protection, analytics, site pages and SEO are built (V1.1–V1.11). Still open: hosting and launch, content (V1.C) and the V1 acceptance checks. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Layout
 
@@ -132,6 +132,10 @@ Below the share buttons: streak, games played, average and best score, kept per 
 ### Site pages (V1.9)
 
 `/how-to-play`, `/about`, `/contact`, `/privacy` and `/terms` are static, server-rendered and linked from the footer on every page. Their text lives in `apps/web/src/i18n/ar-pages.ts`. Set `CONTACT_EMAIL` before launch (until then `/contact` points to the in-game suggestion box). `apps/web/public/ads.txt` is a comment-only placeholder until AdSense (V2).
+
+### SEO (V1.10)
+
+The content pages are static HTML with unique titles and descriptions, canonical URLs, Open Graph and Twitter tags (`apps/web/src/lib/seo.ts`). `/play` is `noindex`, and `robots.txt` disallows `/play`, `/api/` and `/admin`. `sitemap.xml` lists the indexable pages. Both use `PUBLIC_BASE_URL`, so set it before building for production. For Search Console, add the site as a URL-prefix property, put the HTML-tag token in `GOOGLE_SITE_VERIFICATION`, rebuild, verify, then submit `/sitemap.xml`. To check the SEO score: `npx lighthouse <url> --only-categories=seo` (target ≥ 90).
 
 ## Game notes
 
