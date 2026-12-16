@@ -79,6 +79,19 @@ function keyFor(text: string, letterRule: string | null): { key: string } | { re
   return { key: r.key };
 }
 
+/** The match key of the first existing answer that owns one of these spellings, if any. */
+function linkedAnswer(
+  spellings: readonly string[],
+  existing: ReadonlyMap<string, string>,
+  letterRule: string | null,
+): string | undefined {
+  for (const s of spellings) {
+    const k = keyFor(s, letterRule);
+    if ('key' in k && existing.has(k.key)) return existing.get(k.key);
+  }
+  return undefined;
+}
+
 /**
  * Turns entities into rows for one prompt. `existing` maps every key the prompt already resolves
  * (answers and aliases) to its answer's match key; those keys are never reassigned.
@@ -97,7 +110,7 @@ export function planImport(
       plan.skipped.push({ qid: e.qid, text: e.labelAr, reason: main.reason });
       continue;
     }
-    const known = owner.get(main.key);
+    let known = owner.get(main.key);
     if (known !== undefined && !existing.has(main.key)) {
       plan.skipped.push({ qid: e.qid, text: e.labelAr, reason: `same as ${known}` });
       continue;
@@ -105,7 +118,14 @@ export function planImport(
     const priorShare = priorFromSitelinks(e.sitelinks);
     if (known === main.key)
       plan.sitelinks.push({ matchKey: known, sitelinks: e.sitelinks, priorShare });
+    // «نهر النيل» is the seeded «النيل»: an item whose spelling an existing answer already owns
+    // joins that answer, and its own label becomes another spelling of it.
+    if (known === undefined) known = linkedAnswer(e.spellings, existing, letterRule);
     const target = known ?? main.key;
+    if (main.key !== target && !owner.has(main.key)) {
+      owner.set(main.key, target);
+      plan.aliases.push({ aliasKey: main.key, matchKey: target });
+    }
     const aliasKeys: string[] = [];
     for (const s of e.spellings) {
       const alias = keyFor(s, letterRule);

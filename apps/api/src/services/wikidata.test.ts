@@ -93,6 +93,20 @@ describe('planImport', () => {
     expect(plan.sitelinks).toEqual([{ matchKey: 'قاهره', sitelinks: 240, priorShare: 0.02 }]);
   });
 
+  it('joins an item to the existing answer that owns one of its spellings', () => {
+    const existing = new Map([['نيل', 'نيل']]);
+    const plan = planImport(
+      [{ qid: 'Q3392', labelAr: 'نهر النيل', sitelinks: 150, spellings: ['النيل', 'Nile'] }],
+      existing,
+      null,
+    );
+    expect(plan.answers).toEqual([]);
+    expect(plan.aliases).toEqual([
+      { aliasKey: 'نهر النيل', matchKey: 'نيل' },
+      { aliasKey: 'nile', matchKey: 'نيل' },
+    ]);
+  });
+
   it('never reassigns a spelling and skips duplicate labels, with reasons', () => {
     const plan = planImport(
       [
