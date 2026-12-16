@@ -1,6 +1,6 @@
 'use client';
 
-import { PROMPTS_PER_DAY, type FinishResponse } from '@anqa/shared';
+import { METERS_PER_POINT, PROMPTS_PER_DAY, pointsFor, type FinishResponse } from '@anqa/shared';
 import {
   useCallback,
   useEffect,
@@ -9,14 +9,22 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { fmt, ar } from '@/i18n/ar';
 import { api, ApiError } from '@/lib/api';
 import { track } from '@/lib/analytics';
+import { emptyProgress, loadProgress, saveProgress, type RunProgress } from '@/lib/run-progress';
+import { playOutcome, setSoundEnabled, soundEnabled } from '@/lib/sound';
 import { turnstileToken } from '@/lib/turnstile';
+import { AltitudeRuler, Hud } from './Hud';
 import { Results } from './Results';
+import { Sprite } from './Sprite';
 import { TierReveal, type RevealResult } from './TierReveal';
 import { Timer } from './Timer';
+
+// Canvas sky, loaded after the page so it stays out of the initial bundle (§9 budget).
+const SkyScene = dynamic(() => import('@/sky/SkyScene'), { ssr: false });
 
 type Phase =
   | { kind: 'loading' }
@@ -37,8 +45,12 @@ export function Game() {
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState<{ input: string; display: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [outcomes, setOutcomes] = useState<RunProgress>(emptyProgress);
+  const [burst, setBurst] = useState(0);
+  const [sound, setSound] = useState(soundEnabled);
   const runId = useRef<string | null>(null);
   const booted = useRef(false);
+  const soundRef = useRef(sound);
 
   const fail = useCallback(() => setPhase({ kind: 'error' }), []);
 
@@ -47,6 +59,7 @@ export function Game() {
     setPhase({ kind: 'loading' });
     const data = await api.finish(runId.current!);
     if (justPlayed) track({ name: 'run_finish', data: { score: data.score } });
+    setOutcomes(data.perPrompt.map((p) => p.outcome));
     setPhase({ kind: 'results', data });
   }, []);
 
@@ -80,6 +93,7 @@ export function Game() {
       setPhase({ kind: 'loading' });
       const run = await api.start(await turnstileToken());
       runId.current = run.runId;
+      setOutcomes(loadProgress(run.runId));
       if (run.finished || run.nextPosition === null) {
         await finish(!run.finished);
         return;
@@ -111,13 +125,29 @@ export function Game() {
     [fail, finish, showPrompt],
   );
 
-  // One event per settled prompt, whichever path settled it.
+  useEffect(() => {
+    soundRef.current = sound;
+  }, [sound]);
+
+  // Once per settled prompt, whichever path settled it: analytics, HUD progress, sound, burst.
   const revealed = phase.kind === 'reveal' ? phase : null;
   useEffect(() => {
     if (!revealed) return;
     const tier = revealed.result === 'timeout' ? 'timeout' : revealed.result.tier;
     track({ name: 'prompt_answered', data: { tier } });
+    setOutcomes((prev) => {
+      const updated = prev.map((o, i) => (i === revealed.n - 1 ? tier : o));
+      if (runId.current) saveProgress(runId.current, updated);
+      return updated;
+    });
+    playOutcome(tier, soundRef.current);
+    if (tier === 'legend') setBurst((b) => b + 1);
   }, [revealed]);
+
+  const toggleSound = useCallback((on: boolean) => {
+    setSoundEnabled(on);
+    setSound(on);
+  }, []);
 
   const onExpire = useCallback(() => {
     // An in-flight answer decides the outcome; otherwise the prompt is lost.
@@ -170,106 +200,124 @@ export function Game() {
     if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault();
   }
 
-  if (phase.kind === 'loading') {
-    return <p className="m-auto text-ink-soft">{ar.play.loading}</p>;
-  }
-
-  if (phase.kind === 'noSet') {
-    return (
-      <div className="m-auto flex flex-col items-center gap-4 text-center">
-        <span aria-hidden className="text-6xl">
-          🪶
-        </span>
-        <p className="text-lg">{ar.play.noSet}</p>
-        <Link href="/" className="text-ink-soft underline underline-offset-4 hover:text-ink">
-          {ar.results.home}
-        </Link>
-      </div>
-    );
-  }
-
-  if (phase.kind === 'error') {
-    return (
-      <div className="m-auto flex flex-col items-center gap-4 text-center">
-        <p>{ar.play.error}</p>
-        <button
-          type="button"
-          onClick={() => void boot()}
-          className="rounded-xl bg-white/10 px-5 py-3 font-bold"
-        >
-          {ar.play.retry}
-        </button>
-      </div>
-    );
-  }
-
-  if (phase.kind === 'results') return <Results data={phase.data} />;
-
-  if (phase.kind === 'reveal') {
-    return (
-      <TierReveal
-        key={phase.n}
-        result={phase.result}
-        isLast={phase.n >= PROMPTS_PER_DAY}
-        onNext={() => void next(phase.n)}
-      />
-    );
-  }
+  const score =
+    phase.kind === 'results'
+      ? phase.data.score
+      : outcomes.reduce((sum, o) => sum + (o ? pointsFor(o) : 0), 0);
+  const altitude = score * METERS_PER_POINT;
+  const inRun = phase.kind === 'prompt' || phase.kind === 'reveal';
 
   return (
-    <div className="flex flex-1 flex-col gap-8">
-      <header className="flex items-center justify-between gap-4">
-        <div className="flex flex-col gap-2">
+    <>
+      {/* Stays mounted across all prompts and the results, so the bird keeps its altitude. */}
+      <SkyScene altitude={altitude} burst={burst} />
+      {(inRun || phase.kind === 'results') && <AltitudeRuler altitude={altitude} />}
+      {inRun && (
+        <div className="mb-6">
+          <Hud
+            score={score}
+            altitude={altitude}
+            outcomes={outcomes}
+            current={phase.n}
+            sound={sound}
+            onSound={toggleSound}
+          />
+        </div>
+      )}
+      {renderPhase()}
+    </>
+  );
+
+  function renderPhase() {
+    if (phase.kind === 'loading') {
+      return <p className="m-auto text-ink-soft">{ar.play.loading}</p>;
+    }
+
+    if (phase.kind === 'noSet') {
+      return (
+        <div className="m-auto flex flex-col items-center gap-4 text-center">
+          <Sprite id="player" frame={1} size={96} />
+          <p className="text-lg">{ar.play.noSet}</p>
+          <Link href="/" className="text-ink-soft underline underline-offset-4 hover:text-ink">
+            {ar.results.home}
+          </Link>
+        </div>
+      );
+    }
+
+    if (phase.kind === 'error') {
+      return (
+        <div className="m-auto flex flex-col items-center gap-4 text-center">
+          <p>{ar.play.error}</p>
+          <button
+            type="button"
+            onClick={() => void boot()}
+            className="rounded-xl bg-white/10 px-5 py-3 font-bold"
+          >
+            {ar.play.retry}
+          </button>
+        </div>
+      );
+    }
+
+    if (phase.kind === 'results') return <Results data={phase.data} />;
+
+    if (phase.kind === 'reveal') {
+      return (
+        <TierReveal
+          key={phase.n}
+          result={phase.result}
+          isLast={phase.n >= PROMPTS_PER_DAY}
+          onNext={() => void next(phase.n)}
+        />
+      );
+    }
+
+    return (
+      <div className="flex flex-1 flex-col gap-8">
+        <header className="flex items-center justify-between gap-4">
           <p className="text-sm text-ink-soft">
             {fmt(ar.play.promptOf, { n: phase.n, total: PROMPTS_PER_DAY })}
           </p>
-          <ol className="flex gap-1.5" aria-hidden>
-            {Array.from({ length: PROMPTS_PER_DAY }, (_, i) => (
-              <li
-                key={i}
-                className={`h-1.5 w-6 rounded-full ${i < phase.n - 1 ? 'bg-dawn' : i === phase.n - 1 ? 'bg-ink' : 'bg-white/15'}`}
-              />
-            ))}
-          </ol>
-        </div>
-        <Timer deadlineMs={phase.deadlineMs} totalMs={phase.totalMs} onExpire={onExpire} />
-      </header>
+          <Timer deadlineMs={phase.deadlineMs} totalMs={phase.totalMs} onExpire={onExpire} />
+        </header>
 
-      <h1 className="text-3xl leading-relaxed font-extrabold">{phase.text}</h1>
+        <h1 className="text-3xl leading-relaxed font-extrabold">{phase.text}</h1>
 
-      <form onSubmit={submit} className="flex flex-col gap-3">
-        <input
-          // Remount per prompt so autofocus applies each time.
-          key={phase.n}
-          autoFocus
-          dir="auto"
-          enterKeyHint="send"
-          autoComplete="off"
-          autoCorrect="off"
-          spellCheck={false}
-          maxLength={MAX_INPUT}
-          value={input}
-          onChange={(e) => {
-            setInput(e.target.value);
-            if (message && !pending) setMessage(null);
-          }}
-          onKeyDown={onKeyDown}
-          placeholder={ar.play.placeholder}
-          aria-label={ar.play.placeholder}
-          aria-describedby="answer-message"
-          className="w-full rounded-2xl border-2 border-white/15 bg-white/5 px-5 py-4 text-xl outline-none placeholder:text-ink-soft/60 focus:border-dawn"
-        />
-        <p id="answer-message" aria-live="polite" className="min-h-6 text-dawn">
-          {message}
-        </p>
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full rounded-2xl bg-flame px-6 py-4 text-xl font-bold text-night transition hover:bg-dawn disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-dawn"
-        >
-          {ar.play.submit}
-        </button>
-      </form>
-    </div>
-  );
+        <form onSubmit={submit} className="flex flex-col gap-3">
+          <input
+            // Remount per prompt so autofocus applies each time.
+            key={phase.n}
+            autoFocus
+            dir="auto"
+            enterKeyHint="send"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            maxLength={MAX_INPUT}
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              if (message && !pending) setMessage(null);
+            }}
+            onKeyDown={onKeyDown}
+            placeholder={ar.play.placeholder}
+            aria-label={ar.play.placeholder}
+            aria-describedby="answer-message"
+            className="w-full rounded-2xl border-2 border-white/15 bg-night/40 px-5 py-4 text-xl outline-none placeholder:text-ink-soft/60 focus:border-dawn"
+          />
+          <p id="answer-message" aria-live="polite" className="min-h-6 text-dawn">
+            {message}
+          </p>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full rounded-2xl bg-flame px-6 py-4 text-xl font-bold text-night transition hover:bg-dawn disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-dawn"
+          >
+            {ar.play.submit}
+          </button>
+        </form>
+      </div>
+    );
+  }
 }

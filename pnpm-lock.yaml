@@ -90,6 +90,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@anqa/content':
+        specifier: workspace:*
+        version: link:../../packages/content
       '@anqa/shared':
         specifier: workspace:*
         version: link:../../packages/shared

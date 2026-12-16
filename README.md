@@ -12,7 +12,7 @@ Phase **V1 — public MVP**, in progress. Postgres (Neon) and Redis (Upstash) ba
 apps/web          Next.js (App Router) + Tailwind, RTL, Arabic UI
 apps/api          Express + TS, in-memory game engine (V0)
 packages/shared   normalization, tiers, scoring, fuzzy matching, share string, API types
-packages/content  V0 prompts with cold-start priors and aliases, banned words
+packages/content  prompt bank with priors and aliases, banned words; sky-theme sprites and colors
 ```
 
 ## Develop
@@ -76,7 +76,7 @@ pnpm --filter @anqa/api admin suggestions mark <done|rejected> <id>...
 
 ### Validity and the review queue (V1.11)
 
-An answer is valid only if a source confirms it (§8.3.1): the seeded list, a Wikidata import or an admin. Anything else is rejected as «❔ غير معروف» and counted in the review queue (normalized key only, flushed every 60 s). A typo gets a "هل تقصد…؟" confirmation only when exactly one answer is within reach. No LLM in V1.
+An answer is valid only if a source confirms it (§8.3.1): the seeded list, a Wikidata import or an admin. Anything else is rejected as «غير معروف» and counted in the review queue (normalized key only, flushed every 60 s). A typo gets a "هل تقصد…؟" confirmation only when exactly one answer is within reach. No LLM in V1.
 
 ```sh
 pnpm --filter @anqa/api admin review list [--prompt arab-city] [--min 3]
@@ -148,6 +148,10 @@ The content pages are static HTML with unique titles and descriptions, canonical
 ### Content (V1.C)
 
 The prompt bank is `PROMPT_BANK` in `packages/content` (V0 plus the V1 drafts in `v1-easy.ts`, `v1-medium.ts`, `v1-hard.ts`); `pnpm --filter @anqa/api db:seed` loads it, and new prompts arrive as DRAFT. Review a prompt with `admin prompts list --status DRAFT` and `priors export review.csv`, fix the source file, re-seed, then `admin prompts approve <slug>`. Content tests check every prompt for alias collisions, priors summing to at most 1, letter rules and the 30-answer gate. 59 prompts cover about 7 days (medium prompts are the bottleneck); the 14-day look-ahead needs about 98.
+
+### Sky scene and sprites
+
+The play screens sit on a canvas sky ([apps/web/src/sky/](apps/web/src/sky/), loaded lazily): an altitude gradient, parallax clouds, stars and the player's bird, which climbs 10 m per point (`METERS_PER_POINT`). It renders at a third of the screen resolution, scaled up pixelated; with `prefers-reduced-motion` it draws still frames only, and it pauses while the tab is hidden. Sprites are palette + string grids in `packages/content/src/sprites.ts`; tier colors and sky stops are in `theme.ts`, where a test keeps every tier color AA-readable on every sky color. The web app imports only `@anqa/content/sprites` and `@anqa/content/theme` (ESLint blocks the package root, which holds the answers). To switch to drawn art, load a PNG sheet and build the atlas with `sheetAtlas` instead of `gridAtlas`. Sound is synthesized with Web Audio and off by default.
 
 ## Game notes
 

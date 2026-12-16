@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Cairo } from 'next/font/google';
+import { Cairo, Lalezar } from 'next/font/google';
 import { Monitoring } from '@/components/Monitoring';
 import { SiteFooter } from '@/components/SiteFooter';
 import { ar } from '@/i18n/ar';
@@ -10,6 +10,16 @@ const cairo = Cairo({
   subsets: ['arabic', 'latin'],
   display: 'swap',
   variable: '--font-cairo',
+});
+
+// Display face for tier names and the title. Self-hosted by next/font; not preloaded, so the
+// browser fetches only the Arabic unicode-range subset, and only on pages that use it.
+const lalezar = Lalezar({
+  weight: '400',
+  subsets: ['arabic'],
+  display: 'swap',
+  preload: false,
+  variable: '--font-lalezar',
 });
 
 const GOOGLE_VERIFICATION = process.env.GOOGLE_SITE_VERIFICATION;
@@ -43,7 +53,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ar" dir="rtl" className={cairo.variable}>
+    <html lang="ar" dir="rtl" className={`${cairo.variable} ${lalezar.variable}`}>
       <body className="flex min-h-dvh flex-col font-sans antialiased">
         <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 py-6">{children}</main>
         <SiteFooter />

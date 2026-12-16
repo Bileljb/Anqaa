@@ -1,11 +1,6 @@
+import { OUTCOME_COLOR } from '@anqa/content/theme';
 import type { Outcome } from '@anqa/shared';
+import type { CSSProperties } from 'react';
 
-/** Text color class per outcome (literal strings so Tailwind can see them). */
-export const OUTCOME_TEXT: Record<Outcome, string> = {
-  common: 'text-tier-common',
-  familiar: 'text-tier-familiar',
-  rare: 'text-tier-rare',
-  gem: 'text-tier-gem',
-  legend: 'text-tier-legend',
-  timeout: 'text-ink-soft',
-};
+/** Inline text color for an outcome, from the shared sky palette (AA on every sky color). */
+export const outcomeText = (o: Outcome): CSSProperties => ({ color: OUTCOME_COLOR[o] });

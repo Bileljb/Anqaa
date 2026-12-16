@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { HomeStatus } from '@/components/HomeStatus';
+import { Sprite } from '@/components/Sprite';
 import { StorageNotice } from '@/components/StorageNotice';
 import { TierLegend } from '@/components/TierLegend';
 import { fmt, ar } from '@/i18n/ar';
@@ -14,10 +15,8 @@ export default function HomePage() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-10 text-center">
       <header className="flex flex-col items-center gap-3">
-        <span aria-hidden className="text-7xl motion-safe:animate-blaze">
-          🔥
-        </span>
-        <h1 className="text-5xl font-extrabold tracking-tight">{ar.brand}</h1>
+        <Sprite id="legend" size={96} className="motion-safe:animate-blaze" />
+        <h1 className="font-display text-6xl">{ar.brand}</h1>
         <p className="text-lg text-dawn">{ar.tagline}</p>
       </header>
 

@@ -30,6 +30,15 @@ export default tseslint.config(
   {
     files: ['apps/web/**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks },
-    rules: reactHooks.configs.recommended.rules,
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      'no-restricted-imports': [
+        'error',
+        {
+          name: '@anqa/content',
+          message: 'Import @anqa/content/sprites or /theme: the root ships every prompt answer.',
+        },
+      ],
+    },
   },
 );

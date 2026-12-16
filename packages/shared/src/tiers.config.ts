@@ -49,3 +49,7 @@ export const TIER_EMOJI: Readonly<Record<TierId, string>> = {
 export const TIMEOUT_EMOJI = '⬛';
 
 export const HISTOGRAM_BINS = 20;
+
+/** Metres the bird climbs per point (sky theme, §9): a full 700-point run reaches 7000 m. */
+export const METERS_PER_POINT = 10;
+export const MAX_ALTITUDE = MAX_SCORE * METERS_PER_POINT;

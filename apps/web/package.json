@@ -11,6 +11,7 @@
     "og": "node scripts/og-image.mjs"
   },
   "dependencies": {
+    "@anqa/content": "workspace:*",
     "@anqa/shared": "workspace:*",
     "@sentry/browser": "^11.24.0",
     "next": "^15.5.0",

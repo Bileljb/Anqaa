@@ -23,7 +23,7 @@ async function answerAll(page: Page) {
     await page.waitForTimeout(500);
     await page.getByRole('textbox').fill(answer!);
     await page.getByRole('button', { name: 'أرسل' }).click();
-    const next = page.getByRole('button', { name: n === 7 ? 'النتيجة' : 'التالي' });
+    const next = page.getByRole('button', { name: n === 7 ? 'النتيجة' : 'حلّق' });
     await expect(next).toBeVisible();
     await next.click();
   }

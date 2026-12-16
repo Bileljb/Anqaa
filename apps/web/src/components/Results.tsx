@@ -1,11 +1,4 @@
-import {
-  MAX_SCORE,
-  TIER_EMOJI,
-  TIMEOUT_EMOJI,
-  buildShareText,
-  type FinishResponse,
-  type PromptResult,
-} from '@anqa/shared';
+import { MAX_SCORE, buildShareText, type FinishResponse, type PromptResult } from '@anqa/shared';
 import Link from 'next/link';
 import { fmt, plural, ar } from '@/i18n/ar';
 import { BellCurve } from './BellCurve';
@@ -13,7 +6,8 @@ import { Countdown } from './Countdown';
 import { Feedback } from './Feedback';
 import { PlayerStats } from './PlayerStats';
 import { ShareButtons } from './ShareButtons';
-import { OUTCOME_TEXT } from './tier-style';
+import { Sprite } from './Sprite';
+import { outcomeText } from './tier-style';
 
 export function Results({ data }: { data: FinishResponse }) {
   const shareText = buildShareText({
@@ -28,12 +22,10 @@ export function Results({ data }: { data: FinishResponse }) {
       <header className="flex flex-col items-center gap-2 text-center">
         <p className="text-ink-soft">{fmt(ar.results.day, { n: data.dayNumber })}</p>
         <h1 className="text-xl font-bold">{ar.results.title}</h1>
-        <span aria-hidden className="text-7xl motion-safe:animate-rise">
-          {TIER_EMOJI[data.band]}
-        </span>
+        <Sprite id={data.band} size={96} className="motion-safe:animate-rise" />
         <p className="text-6xl font-extrabold tabular-nums">{data.score}</p>
         <p className="text-ink-soft">{fmt(ar.results.outOf, { max: MAX_SCORE })}</p>
-        <p className={`text-2xl font-bold ${OUTCOME_TEXT[data.band]}`}>
+        <p className="font-display text-3xl" style={outcomeText(data.band)}>
           {fmt(ar.results.band, { name: ar.results.bands[data.band] })}
         </p>
       </header>
@@ -75,9 +67,7 @@ function PromptRow({ p }: { p: PromptResult }) {
   return (
     <li className="flex flex-col gap-2 p-4">
       <div className="flex items-center gap-3">
-        <span aria-hidden className="text-2xl">
-          {o === 'timeout' ? TIMEOUT_EMOJI : TIER_EMOJI[o]}
-        </span>
+        <Sprite id={o} size={32} className="shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm text-ink-soft">{p.prompt}</p>
           <p className="truncate font-bold" dir="auto">
@@ -88,7 +78,7 @@ function PromptRow({ p }: { p: PromptResult }) {
           )}
         </div>
         <div className="text-end">
-          <p className={`text-sm font-bold ${OUTCOME_TEXT[o]}`}>
+          <p className="text-sm font-bold" style={outcomeText(o)}>
             {o === 'timeout' ? ar.play.timeout : ar.tiers[o].name}
           </p>
           <p className="font-bold tabular-nums">{p.points}</p>

@@ -7,7 +7,7 @@ if (existsSync('../../.env')) process.loadEnvFile('../../.env');
 const apiUrl = process.env.API_URL ?? 'http://localhost:4000';
 
 const nextConfig: NextConfig = {
-  transpilePackages: ['@anqa/shared'],
+  transpilePackages: ['@anqa/shared', '@anqa/content'],
   poweredByHeader: false,
   // Optional fixed link in the share text; unset → the player's current origin (e.g. the tunnel URL).
   env: {

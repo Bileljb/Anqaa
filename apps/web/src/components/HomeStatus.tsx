@@ -7,6 +7,7 @@ import { ar, fmt } from '@/i18n/ar';
 import { api, ApiError } from '@/lib/api';
 import { loadHistory } from '@/lib/history';
 import { Countdown } from './Countdown';
+import { Sprite } from './Sprite';
 import { StatsTiles } from './PlayerStats';
 
 type State =
@@ -64,7 +65,12 @@ export function HomeStatus() {
       <Link href="/play" className={CTA}>
         {ar.home.start}
       </Link>
-      {streak > 0 && <p className="text-sm text-dawn">{fmt(ar.home.keepStreak, { n: streak })}</p>}
+      {streak > 0 && (
+        <p className="flex items-center gap-1.5 text-sm text-dawn">
+          <Sprite id="legend" size={16} />
+          {fmt(ar.home.keepStreak, { n: streak })}
+        </p>
+      )}
     </div>
   );
 }
