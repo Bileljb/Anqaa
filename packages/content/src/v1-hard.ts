@@ -186,7 +186,7 @@ export const V1_HARD: SeedPrompt[] = [
     category: 'football',
     difficulty: 3,
     answers: [
-      a('ليونيل ميسي', 0.35, 'ميسي', 'messi'),
+      a('ليونيل ميسي', 0.348, 'ميسي', 'messi'),
       a('كريستيانو رونالدو', 0.25, 'رونالدو', 'كريستيانو', 'cristiano ronaldo', 'cr7'),
       a('كريم بنزيمة', 0.06, 'بنزيمة', 'benzema'),
       a('لوكا مودريتش', 0.05, 'مودريتش', 'modric'),

@@ -1,6 +1,7 @@
 import { matchesLetterRule, normalizeAnswer } from '@anqa/shared';
 import { describe, expect, it } from 'vitest';
 import { PROMPT_BANK } from './bank';
+import { LONG_TAIL, LONG_TAIL_EXEMPT } from './long-tail';
 
 /** §10.3: a CLOSED_LIST prompt needs this many answers before it can be approved. */
 const MIN_CLOSED_LIST = 30;
@@ -43,6 +44,31 @@ describe.each(PROMPT_BANK)('seed prompt $slug', (prompt) => {
     // The 7 V0 prompts predate the gate (dev override --allow-short-list).
     if (['arab-city', 'phone-brand', 'hot-drink', 'animal-jeem'].includes(prompt.slug)) return;
     expect(prompt.answers.length).toBeGreaterThanOrEqual(MIN_CLOSED_LIST);
+  });
+});
+
+describe('long tail (§8.4)', () => {
+  it('gives every seeded prompt at least 10 long-tail answers, or a reason it cannot', () => {
+    for (const p of PROMPT_BANK) {
+      const tail = LONG_TAIL[p.slug]?.length ?? 0;
+      expect(tail >= 10 || p.slug in LONG_TAIL_EXEMPT, `${p.slug}: ${tail} long-tail answers`).toBe(
+        true,
+      );
+    }
+  });
+
+  it('only names seeded prompts', () => {
+    const slugs = new Set(PROMPT_BANK.map((p) => p.slug));
+    for (const slug of [...Object.keys(LONG_TAIL), ...Object.keys(LONG_TAIL_EXEMPT)])
+      expect(slugs.has(slug), slug).toBe(true);
+  });
+
+  it('keeps long-tail priors between 0.0003 and 0.005', () => {
+    for (const [slug, answers] of Object.entries(LONG_TAIL))
+      for (const a of answers)
+        expect(a.prior >= 0.0003 && a.prior <= 0.005, `${slug}: ${a.display} ${a.prior}`).toBe(
+          true,
+        );
   });
 });
 
