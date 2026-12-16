@@ -33,15 +33,18 @@ Checks (CI runs the same): `pnpm lint && pnpm typecheck && pnpm test`
 
 Postgres runs on [Neon](https://neon.tech) (free tier); Prisma 7 lives in `apps/api/prisma`.
 
-1. Create a Neon project and copy its **direct** connection string (host without `-pooler`) into `DATABASE_URL` in `.env` (not `.env.example`, which is committed), and change `sslmode=require` to `sslmode=verify-full`.
-2. Apply migrations and seed the prompt bank:
+1. Create a Neon project and copy its **direct** connection string (host without `-pooler`) into `DATABASE_URL` in `.env` (not `.env.example`, which is committed), and change `sslmode=require` to `sslmode=verify-full`. This is the main database.
+2. Create a `dev` branch in Neon and put its direct URL in `DEV_DATABASE_URL`. The seed writes there and refuses the main database.
+3. Apply migrations (to each database) and seed:
 
 ```sh
-pnpm --filter @anqa/api db:deploy   # apply migrations
-pnpm --filter @anqa/api db:seed     # upsert prompts, answers and aliases from packages/content
+pnpm --filter @anqa/api db:deploy                              # migrate the main database
+DATABASE_URL=<dev url> pnpm --filter @anqa/api db:deploy       # migrate the dev branch
+pnpm --filter @anqa/api db:seed       # upsert prompts, answers and aliases into the dev branch
+pnpm --filter @anqa/api db:seed:prod  # the same into the main database, on purpose
 ```
 
-The DB integration tests (`apps/api/src/db/prisma-store.test.ts`) run when `TEST_DATABASE_URL` is set: create a `test` branch in Neon, put its direct URL there, and apply migrations to it with `DATABASE_URL=<test url> pnpm --filter @anqa/api db:deploy` if it was branched before the latest migration. They create and delete their own data; CI skips them.
+The DB integration tests (`apps/api/src/db/prisma-store.test.ts`) run when `TEST_DATABASE_URL` is set: create a `test` branch in Neon, put its direct URL there, and apply migrations to it with `DATABASE_URL=<test url> pnpm --filter @anqa/api db:deploy` if it was branched before the latest migration. They create and delete their own data, refuse to run against the main `DATABASE_URL`, and CI skips them.
 
 After changing `schema.prisma`, create a migration with `pnpm --filter @anqa/api db:migrate`. The generated client (`apps/api/generated`) is not committed; `pnpm typecheck` regenerates it.
 
@@ -147,7 +150,7 @@ The content pages are static HTML with unique titles and descriptions, canonical
 
 ### Content (V1.C)
 
-The prompt bank is `PROMPT_BANK` in `packages/content` (V0 plus the V1 drafts in `v1-easy.ts`, `v1-medium.ts`, `v1-hard.ts`); `pnpm --filter @anqa/api db:seed` loads it, and new prompts arrive as DRAFT. Review a prompt with `admin prompts list --status DRAFT` and `priors export review.csv`, fix the source file, re-seed, then `admin prompts approve <slug>`. Content tests check every prompt for alias collisions, priors summing to at most 1, letter rules and the 30-answer gate. 59 prompts cover about 7 days (medium prompts are the bottleneck); the 14-day look-ahead needs about 98.
+The prompt bank is `PROMPT_BANK` in `packages/content` (V0 plus the V1 drafts in `v1-easy.ts`, `v1-medium.ts`, `v1-hard.ts`); `pnpm --filter @anqa/api db:seed` loads it into the dev branch (`db:seed:prod` into the main database), and new prompts arrive as DRAFT. Review a prompt with `admin prompts list --status DRAFT` and `priors export review.csv`, fix the source file, re-seed, then `admin prompts approve <slug>`. Content tests check every prompt for alias collisions, priors summing to at most 1, letter rules and the 30-answer gate. 59 prompts cover about 7 days (medium prompts are the bottleneck); the 14-day look-ahead needs about 98.
 
 ### Sky scene and sprites
 

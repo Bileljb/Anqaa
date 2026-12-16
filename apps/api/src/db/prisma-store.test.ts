@@ -22,12 +22,16 @@ import {
   reviewReject,
 } from './admin';
 import { createDb, type Db } from './client';
+import { assertNotMainDb } from './guard';
 import { PrismaStore } from './prisma-store';
 import { upsertSeedPrompt } from './prompts';
 import { toSeedRows } from './seed-data';
 
 loadEnvFiles();
-const url = process.env['TEST_DATABASE_URL'];
+// Never the main database: the tests write (and delete) rows.
+const url = process.env['TEST_DATABASE_URL']
+  ? assertNotMainDb(process.env['TEST_DATABASE_URL'], 'TEST_DATABASE_URL')
+  : undefined;
 /** Fixture setup is ~50 round trips, plus a Neon cold start. */
 const HOOK_TIMEOUT_MS = 120_000;
 
