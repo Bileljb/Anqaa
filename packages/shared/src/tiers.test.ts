@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandForScore, blendedShare, tierForShare } from './tiers';
+import { bandForScore, blendedShare, priorFromSitelinks, tierForShare } from './tiers';
 import { MAX_SCORE, TIER_POINTS } from './tiers.config';
 
 describe('tier table (§3.2)', () => {
@@ -64,6 +64,31 @@ describe('tierForShare(blendedShare(...))', () => {
   it('scores by share', () => {
     expect(tierForShare(blendedShare({ ...base, count: 20_000 }))).toBe('common');
     expect(tierForShare(blendedShare({ ...base, count: 2_000 }))).toBe('familiar');
+  });
+});
+
+describe('priorFromSitelinks (§8.4)', () => {
+  it.each([
+    [250, 0.02],
+    [60, 0.02],
+    [59, 0.008],
+    [30, 0.008],
+    [29, 0.003],
+    [15, 0.003],
+    [14, 0.001],
+    [5, 0.001],
+    [4, 0.0002],
+    [0, 0.0002],
+  ] as const)('%i sitelinks → %f', (links, prior) => {
+    expect(priorFromSitelinks(links)).toBe(prior);
+  });
+
+  it('does not score a famous city like a village', () => {
+    const first = { count: 0, total: 0, priorWeight: 200 };
+    const cairo = tierForShare(blendedShare({ ...first, priorShare: priorFromSitelinks(240) }));
+    const village = tierForShare(blendedShare({ ...first, priorShare: priorFromSitelinks(3) }));
+    expect(cairo).toBe('familiar');
+    expect(village).toBe('legend');
   });
 });
 

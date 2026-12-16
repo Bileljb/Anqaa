@@ -1,16 +1,18 @@
 /**
  * Reference lists from Wikidata (PROJECT_SPEC §8.3.1, V1.11). Pure: the CLI fetches and writes.
  *
- * A query must return `?item` and `?labelAr` (the Arabic display form); any other variable whose
- * name starts with `alt` or `label` (e.g. `?altAr`, `?labelEn`, `?altEn`) is taken as another
- * spelling. Rows are grouped by item; put the most notable items first (ORDER BY), since the
- * first item to claim a spelling keeps it.
+ * A query must return `?item`, `?labelAr` (the Arabic display form) and `?links` (the item's
+ * Wikipedia sitelink count, `?item wikibase:sitelinks ?links`), which sets the answer's prior
+ * (§8.4). Any other variable whose name starts with `alt` or `label` (e.g. `?altAr`, `?labelEn`,
+ * `?altEn`) is taken as another spelling. Rows are grouped by item; put the most notable items
+ * first (ORDER BY), since the first item to claim a spelling keeps it.
  */
-import { hasLetters, matchesLetterRule, normalizeAnswer } from '@anqa/shared';
+import { hasLetters, matchesLetterRule, normalizeAnswer, priorFromSitelinks } from '@anqa/shared';
 
 export interface WikidataEntity {
   qid: string;
   labelAr: string;
+  sitelinks: number;
   spellings: string[];
 }
 
@@ -22,26 +24,49 @@ interface SparqlJson {
 export function parseSparql(json: unknown): WikidataEntity[] {
   const bindings = (json as SparqlJson)?.results?.bindings;
   if (!Array.isArray(bindings)) throw new Error('not a SPARQL JSON result');
-  const byQid = new Map<string, { labelAr: string; spellings: Set<string> }>();
+  const byQid = new Map<string, { labelAr: string; sitelinks: number; spellings: Set<string> }>();
   for (const row of bindings) {
     const item = row['item']?.value;
     const labelAr = row['labelAr']?.value;
-    if (!item || !labelAr) throw new Error('each row needs ?item and ?labelAr');
+    const links = row['links']?.value;
+    if (!item || !labelAr || links === undefined)
+      throw new Error('each row needs ?item, ?labelAr and ?links (wikibase:sitelinks)');
+    const sitelinks = Number(links);
+    if (!Number.isInteger(sitelinks) || sitelinks < 0)
+      throw new Error(`?links must be a sitelink count, got "${links}"`);
     const qid = item.slice(item.lastIndexOf('/') + 1);
     let e = byQid.get(qid);
-    if (!e) byQid.set(qid, (e = { labelAr, spellings: new Set() }));
+    if (!e) byQid.set(qid, (e = { labelAr, sitelinks, spellings: new Set() }));
     for (const [name, cell] of Object.entries(row))
       if (name !== 'labelAr' && /^(alt|label)/.test(name) && cell.value)
         e.spellings.add(cell.value);
   }
-  return [...byQid].map(([qid, e]) => ({ qid, labelAr: e.labelAr, spellings: [...e.spellings] }));
+  return [...byQid].map(([qid, e]) => ({
+    qid,
+    labelAr: e.labelAr,
+    sitelinks: e.sitelinks,
+    spellings: [...e.spellings],
+  }));
 }
 
 export interface ImportPlan {
-  /** New VALID answers, with their extra spellings as alias keys. */
-  answers: { qid: string; display: string; matchKey: string; aliasKeys: string[] }[];
+  /** New VALID answers, with their extra spellings as alias keys and a prior from sitelinks. */
+  answers: {
+    qid: string;
+    display: string;
+    matchKey: string;
+    aliasKeys: string[];
+    sitelinks: number;
+    priorShare: number;
+  }[];
   /** New spellings of answers the prompt already has, by that answer's match key. */
   aliases: { aliasKey: string; matchKey: string }[];
+  /**
+   * Sitelinks for answers the prompt already has under the item's own label. Applied only to
+   * WIKIDATA answers without sitelinks (imported before §8.4 used them); never changes a prior
+   * someone set by hand.
+   */
+  sitelinks: { matchKey: string; sitelinks: number; priorShare: number }[];
   skipped: { qid: string; text: string; reason: string }[];
 }
 
@@ -63,7 +88,7 @@ export function planImport(
   existing: ReadonlyMap<string, string>,
   letterRule: string | null,
 ): ImportPlan {
-  const plan: ImportPlan = { answers: [], aliases: [], skipped: [] };
+  const plan: ImportPlan = { answers: [], aliases: [], sitelinks: [], skipped: [] };
   /** Key → match key of the answer that owns it (existing or planned). */
   const owner = new Map(existing);
   for (const e of entities) {
@@ -77,6 +102,9 @@ export function planImport(
       plan.skipped.push({ qid: e.qid, text: e.labelAr, reason: `same as ${known}` });
       continue;
     }
+    const priorShare = priorFromSitelinks(e.sitelinks);
+    if (known === main.key)
+      plan.sitelinks.push({ matchKey: known, sitelinks: e.sitelinks, priorShare });
     const target = known ?? main.key;
     const aliasKeys: string[] = [];
     for (const s of e.spellings) {
@@ -96,7 +124,14 @@ export function planImport(
     }
     if (known === undefined) {
       owner.set(main.key, main.key);
-      plan.answers.push({ qid: e.qid, display: e.labelAr, matchKey: main.key, aliasKeys });
+      plan.answers.push({
+        qid: e.qid,
+        display: e.labelAr,
+        matchKey: main.key,
+        aliasKeys,
+        sitelinks: e.sitelinks,
+        priorShare,
+      });
     } else for (const aliasKey of aliasKeys) plan.aliases.push({ aliasKey, matchKey: target });
   }
   return plan;

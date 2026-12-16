@@ -97,6 +97,7 @@ model CanonicalAnswer {
   source     AnswerSource /// who set `validity`
   checkedAt  DateTime? /// when `validity` was last decided
   priorShare Float? /// estimated share, for cold start (§8.4)
+  sitelinks  Int? /// Wikipedia sitelinks of the Wikidata item (WIKIDATA only); sets priorShare
   createdAt  DateTime      @default(now())
   prompt     Prompt        @relation(fields: [promptId], references: [id])
   aliases    AnswerAlias[]

@@ -1,6 +1,7 @@
 import {
   SCORE_BANDS,
   SHARE_THRESHOLDS,
+  SITELINK_PRIORS,
   UNSEEN_PRIOR_SHARE,
   type BandId,
   type TierId,
@@ -24,6 +25,12 @@ export function blendedShare({ count, total, priorShare, priorWeight }: ShareInp
   const denominator = total + priorWeight;
   if (denominator <= 0) return 0;
   return (count + priorWeight * prior) / denominator;
+}
+
+/** Cold-start prior for a Wikidata item with `sitelinks` Wikipedia articles (§8.4). */
+export function priorFromSitelinks(sitelinks: number): number {
+  for (const band of SITELINK_PRIORS) if (sitelinks >= band.minSitelinks) return band.prior;
+  return SITELINK_PRIORS[SITELINK_PRIORS.length - 1]!.prior;
 }
 
 /** Tier for a share. Only VALID answers are scored; everything else is rejected (§8.5). */

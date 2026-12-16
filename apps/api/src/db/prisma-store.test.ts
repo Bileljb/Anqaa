@@ -5,13 +5,22 @@
  */
 import { randomUUID } from 'node:crypto';
 import { V0_PROMPTS } from '@anqa/content';
+import { ADMIN_ACCEPT_PRIOR } from '@anqa/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkConfig, loadConfig } from '../config';
 import { loadEnvFiles } from '../env';
 import { MemoryCounters } from '../services/counters';
 import { GameError, GameService } from '../services/game';
 import { RejectLog } from '../services/reject-log';
-import { reviewAccept, reviewAlias, reviewList, reviewReject } from './admin';
+import { planImport } from '../services/wikidata';
+import {
+  applyImport,
+  promptKeys,
+  reviewAccept,
+  reviewAlias,
+  reviewList,
+  reviewReject,
+} from './admin';
 import { createDb, type Db } from './client';
 import { PrismaStore } from './prisma-store';
 import { upsertSeedPrompt } from './prompts';
@@ -191,6 +200,10 @@ describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, ()
     await reviewAlias(db, slug, 'cairo city', 'القاهرة');
     await reviewReject(db, slug, 'xyzzyq');
     await expect(reviewAccept(db, slug, 'القاهرة')).rejects.toThrow(/already/);
+    const accepted = await db.canonicalAnswer.findFirstOrThrow({
+      where: { prompt: { slug }, matchKey: 'شفشاون' },
+    });
+    expect(accepted.priorShare).toBe(ADMIN_ACCEPT_PRIOR);
     expect((await reviewList(db, { slug, min: 1, limit: 10 })).map((r) => r.key)).toEqual([
       'افران',
     ]);
@@ -209,5 +222,35 @@ describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, ()
       now += 1000;
       expect(await game.answer(run.runId, q, { n: 1, input })).toMatchObject(outcome);
     }
+  });
+
+  it('prices Wikidata imports by sitelinks and backfills older imports (§8.4)', async () => {
+    // An import from before sitelinks were stored: no sitelinks, no prior.
+    const { promptId } = await promptKeys(db, `it-${tag}-arab-city`);
+    await db.canonicalAnswer.create({
+      data: { promptId, display: 'دير مواس', matchKey: 'دير مواس', source: 'WIKIDATA' },
+    });
+    const { keys } = await promptKeys(db, `it-${tag}-arab-city`);
+    await applyImport(
+      db,
+      promptId,
+      planImport(
+        [
+          { qid: 'Q1', labelAr: 'دير مواس', sitelinks: 3, spellings: [] },
+          { qid: 'Q2', labelAr: 'طنجة المتوسط', sitelinks: 70, spellings: [] },
+        ],
+        keys,
+        null,
+      ),
+    );
+    const rows = await db.canonicalAnswer.findMany({
+      where: { promptId, source: 'WIKIDATA' },
+      orderBy: { display: 'asc' },
+      select: { display: true, sitelinks: true, priorShare: true },
+    });
+    expect(rows).toEqual([
+      { display: 'دير مواس', sitelinks: 3, priorShare: 0.0002 },
+      { display: 'طنجة المتوسط', sitelinks: 70, priorShare: 0.02 },
+    ]);
   });
 });

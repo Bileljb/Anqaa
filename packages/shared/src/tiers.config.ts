@@ -25,6 +25,21 @@ export const SHARE_THRESHOLDS = {
 /** priorShare used for answers the cold-start prior did not predict. */
 export const UNSEEN_PRIOR_SHARE = 0.00001;
 
+/**
+ * Prior for a Wikidata-imported answer from its Wikipedia sitelink count (§8.4): a famous item
+ * is a likelier answer than a village. Descending by minimum sitelinks; the last band catches 0.
+ */
+export const SITELINK_PRIORS: ReadonlyArray<{ minSitelinks: number; prior: number }> = [
+  { minSitelinks: 60, prior: 0.02 },
+  { minSitelinks: 30, prior: 0.008 },
+  { minSitelinks: 15, prior: 0.003 },
+  { minSitelinks: 5, prior: 0.001 },
+  { minSitelinks: 0, prior: 0.0002 },
+];
+
+/** Default priorShare for an answer accepted from the review queue (editable per accept). */
+export const ADMIN_ACCEPT_PRIOR = 0.001;
+
 export const PROMPTS_PER_DAY = 7;
 export const MAX_SCORE = PROMPTS_PER_DAY * TIER_POINTS.legend;
 

@@ -200,7 +200,8 @@ model CanonicalAnswer {
   validity   Validity @default(VALID)      // VALID only (kept for audit/demotion)
   source     AnswerSource                  // who set `validity`
   checkedAt  DateTime?                     // when `validity` was last decided (LLM cache age)
-  priorShare Float?                        // LLM-estimated share, for cold start
+  priorShare Float?                        // estimated share, for cold start (§8.4)
+  sitelinks  Int?                          // WIKIDATA only: Wikipedia sitelinks of the item; sets priorShare (§8.4)
   embedding  Unsupported("vector(384)")?   // pgvector, V2+
   createdAt  DateTime @default(now())
   prompt     Prompt   @relation(fields: [promptId], references: [id])
@@ -366,6 +367,11 @@ Never block the player's request on a slow LLM call: use a timeout and fall back
 ### 8.4 Cold start: LLM prior
 Before a set goes live, a script asks the drafting model for the 100 most likely answers per prompt with estimated percentage shares (Arabic + Latin spellings). Store as `priorShare` on `CanonicalAnswer`. Honest limitation: this is an estimate, not data; it only needs to be good enough for the first few hundred players. (Owner decision 2026-12-08: while V1 has no LLM, `generate-prior.ts` is a CSV export/check/import of hand-estimated priors; the LLM drafting step is added when the LLM is enabled.)
 
+Answers that do not come from the prior list get a prior from their source instead of the unseen epsilon (owner decision 2026-12-16):
+
+- **Wikidata imports** (§8.3.1): from the item's Wikipedia sitelink count, stored as `CanonicalAnswer.sitelinks`: ≥ 60 → 0.02, 30–59 → 0.008, 15–29 → 0.003, 5–14 → 0.001, < 5 → 0.0002. A famous city is not scored like a village. Rerunning a query fills in sitelinks and priors for earlier imports that have none, and never overwrites a prior set by hand.
+- **Review-queue accepts** (`source` `ADMIN`): 0.001 by default, editable per accept (`--prior`).
+
 ### 8.5 Rarity → tier
 After accepting an answer, score it against the counts **as they were before this answer**, then count it:
 
@@ -373,7 +379,7 @@ After accepting an answer, score it against the counts **as they were before thi
 share = (count(answer) + PRIOR_WEIGHT * priorShare(answer)) / (total + PRIOR_WEIGHT)
 ```
 where `count` and `total` exclude the player's own answer, so the first player on an answer gets exactly its `priorShare` (and an empty prompt can award `legend`). The stored count and total still include every accepted answer. The increment is one atomic step that returns the counts after it; the server subtracts this answer from those, so two racing answers each see a distinct "before" and nothing is counted twice.
-`priorShare` defaults to a small epsilon for unseen answers. Default thresholds (tunable in config, calibrate after V1 data with `scripts/calibrate.ts` so final scores form a bell curve centered ~250–300):
+`priorShare` defaults to a small epsilon (0.00001) only for answers with no prior from any source (§8.4). Default thresholds (tunable in config, calibrate after V1 data with `scripts/calibrate.ts` so final scores form a bell curve centered ~250–300):
 
 | Tier | Condition |
 |---|---|

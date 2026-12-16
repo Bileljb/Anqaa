@@ -12,15 +12,20 @@ describe('parseSparql', () => {
     const json = {
       results: {
         bindings: [
-          row('Q85', 'القاهرة', { altAr: 'مصر القاهرة', labelEn: 'Cairo' }),
-          row('Q85', 'القاهرة', { altAr: 'قاهرة المعز', labelEn: 'Cairo' }),
-          row('Q3825', 'الرياض', { population: '7000000' }),
+          row('Q85', 'القاهرة', { links: '240', altAr: 'مصر القاهرة', labelEn: 'Cairo' }),
+          row('Q85', 'القاهرة', { links: '240', altAr: 'قاهرة المعز', labelEn: 'Cairo' }),
+          row('Q3825', 'الرياض', { links: '180', population: '7000000' }),
         ],
       },
     };
     expect(parseSparql(json)).toEqual([
-      { qid: 'Q85', labelAr: 'القاهرة', spellings: ['مصر القاهرة', 'Cairo', 'قاهرة المعز'] },
-      { qid: 'Q3825', labelAr: 'الرياض', spellings: [] },
+      {
+        qid: 'Q85',
+        labelAr: 'القاهرة',
+        sitelinks: 240,
+        spellings: ['مصر القاهرة', 'Cairo', 'قاهرة المعز'],
+      },
+      { qid: 'Q3825', labelAr: 'الرياض', sitelinks: 180, spellings: [] },
     ]);
   });
 
@@ -29,16 +34,32 @@ describe('parseSparql', () => {
     expect(() => parseSparql({ results: { bindings: [{ item: { value: 'x' } }] } })).toThrow(
       /labelAr/,
     );
+    expect(() => parseSparql({ results: { bindings: [row('Q1', 'القاهرة')] } })).toThrow(/links/);
+    expect(() =>
+      parseSparql({ results: { bindings: [row('Q1', 'القاهرة', { links: 'many' })] } }),
+    ).toThrow(/sitelink count/);
   });
 });
 
 describe('planImport', () => {
-  const cairo: WikidataEntity = { qid: 'Q85', labelAr: 'القاهرة', spellings: ['Cairo'] };
+  const cairo: WikidataEntity = {
+    qid: 'Q85',
+    labelAr: 'القاهرة',
+    sitelinks: 240,
+    spellings: ['Cairo'],
+  };
 
   it('adds new answers with their spellings as aliases', () => {
     const plan = planImport([cairo], new Map(), null);
     expect(plan.answers).toEqual([
-      { qid: 'Q85', display: 'القاهرة', matchKey: 'قاهره', aliasKeys: ['cairo'] },
+      {
+        qid: 'Q85',
+        display: 'القاهرة',
+        matchKey: 'قاهره',
+        aliasKeys: ['cairo'],
+        sitelinks: 240,
+        priorShare: 0.02,
+      },
     ]);
   });
 
@@ -49,12 +70,35 @@ describe('planImport', () => {
     expect(plan.aliases).toEqual([{ aliasKey: 'cairo', matchKey: 'قاهره' }]);
   });
 
+  it('prices a famous city above a village by sitelinks', () => {
+    const plan = planImport(
+      [cairo, { qid: 'Q9', labelAr: 'دير مواس', sitelinks: 3, spellings: [] }],
+      new Map(),
+      null,
+    );
+    expect(plan.answers.map((a) => a.priorShare)).toEqual([0.02, 0.0002]);
+  });
+
+  it('lists existing answers under the item label for the sitelink backfill', () => {
+    const existing = new Map([
+      ['قاهره', 'قاهره'],
+      ['جيزه', 'قاهره'],
+    ]);
+    const plan = planImport(
+      [cairo, { qid: 'Q3', labelAr: 'الجيزة', sitelinks: 90, spellings: [] }],
+      existing,
+      null,
+    );
+    // الجيزة is only a spelling of another answer here: its sitelinks are not that answer's.
+    expect(plan.sitelinks).toEqual([{ matchKey: 'قاهره', sitelinks: 240, priorShare: 0.02 }]);
+  });
+
   it('never reassigns a spelling and skips duplicate labels, with reasons', () => {
     const plan = planImport(
       [
         cairo,
-        { qid: 'Q2', labelAr: 'القاهرة', spellings: [] },
-        { qid: 'Q3', labelAr: 'الجيزة', spellings: ['Cairo'] },
+        { qid: 'Q2', labelAr: 'القاهرة', sitelinks: 3, spellings: [] },
+        { qid: 'Q3', labelAr: 'الجيزة', sitelinks: 3, spellings: ['Cairo'] },
       ],
       new Map(),
       null,
@@ -70,13 +114,13 @@ describe('planImport', () => {
   it('applies the letter rule to answers and spellings', () => {
     const plan = planImport(
       [
-        { qid: 'Q1', labelAr: 'جمل', spellings: ['camel'] },
-        { qid: 'Q2', labelAr: 'قطة', spellings: [] },
+        { qid: 'Q1', labelAr: 'جمل', sitelinks: 3, spellings: ['camel'] },
+        { qid: 'Q2', labelAr: 'قطة', sitelinks: 3, spellings: [] },
       ],
       new Map(),
       'ج',
     );
-    expect(plan.answers).toEqual([{ qid: 'Q1', display: 'جمل', matchKey: 'جمل', aliasKeys: [] }]);
+    expect(plan.answers.map((a) => a.matchKey)).toEqual(['جمل']);
     expect(plan.skipped.map((s) => s.reason)).toEqual(['letter_rule', 'letter_rule']);
   });
 });

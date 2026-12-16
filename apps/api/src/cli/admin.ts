@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { dayKey } from '@anqa/shared';
+import { ADMIN_ACCEPT_PRIOR, dayKey } from '@anqa/shared';
 import { PromptStatus } from '../../generated/prisma/client';
 import { loadConfig } from '../config';
 import {
@@ -44,8 +44,8 @@ const USAGE = `usage: admin <command>
 
   review list [--prompt slug] [--min N] [--limit N] [--invalid]
                                    unknown answers by count (--invalid: the ones marked INVALID)
-  review accept <slug> <answer> [--display text]
-                                   make it a VALID answer (source ADMIN)
+  review accept <slug> <answer> [--display text] [--prior ${ADMIN_ACCEPT_PRIOR}]
+                                   make it a VALID answer (source ADMIN) with that prior share
   review alias <slug> <answer> <existing answer>
                                    make it another spelling of an existing answer
   review reject <slug> <answer>    mark it INVALID: players see «غير صالح»
@@ -73,6 +73,7 @@ async function run(db: Db, argv: string[]): Promise<void> {
       limit: { type: 'string' },
       invalid: { type: 'boolean', default: false },
       display: { type: 'string' },
+      prior: { type: 'string' },
     },
   });
   const [group, command, ...args] = positionals;
@@ -179,7 +180,8 @@ async function run(db: Db, argv: string[]): Promise<void> {
     return;
   }
   if (group === 'review' && command === 'accept' && args.length === 2) {
-    const key = await reviewAccept(db, args[0]!, args[1]!, values.display);
+    const prior = values.prior === undefined ? undefined : Number(values.prior);
+    const key = await reviewAccept(db, args[0]!, args[1]!, values.display, prior);
     console.log(`accepted "${key}" for ${args[0]}`);
     return;
   }

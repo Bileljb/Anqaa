@@ -1,7 +1,8 @@
 /**
  * Builds a prompt's reference list from Wikidata (V1.11, PROJECT_SPEC §8.3.1): runs a SPARQL
  * query (see packages/content/wikidata/*.rq for the expected variables) and adds the results as
- * VALID answers (source WIKIDATA) and aliases. Existing answers and spellings are never changed.
+ * VALID answers (source WIKIDATA, prior from sitelinks, §8.4) and aliases. Existing answers and
+ * spellings are never changed, except that WIKIDATA answers imported without sitelinks get them.
  * Run with `pnpm --filter @anqa/api wikidata <slug> <query.rq> [--dry-run out.csv]`.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -36,12 +37,24 @@ function csv(plan: ImportPlan): string {
       a.qid,
       a.display,
       a.matchKey,
+      String(a.sitelinks),
+      String(a.priorShare),
       a.aliasKeys.join(' | '),
     ]),
-    ...plan.aliases.map((a) => ['new alias', '', a.aliasKey, a.matchKey, '']),
-    ...plan.skipped.map((s) => ['skipped', s.qid, s.text, '', s.reason]),
+    ...plan.aliases.map((a) => ['new alias', '', a.aliasKey, a.matchKey, '', '', '']),
+    ...plan.sitelinks.map((s) => [
+      'sitelinks',
+      '',
+      '',
+      s.matchKey,
+      String(s.sitelinks),
+      String(s.priorShare),
+      'if WIKIDATA without sitelinks',
+    ]),
+    ...plan.skipped.map((s) => ['skipped', s.qid, s.text, '', '', '', s.reason]),
   ];
-  const rows = [['action', 'qid', 'text', 'matchKey', 'aliases / reason'], ...lines];
+  const header = ['action', 'qid', 'text', 'matchKey', 'sitelinks', 'prior', 'aliases / reason'];
+  const rows = [header, ...lines];
   return `\uFEFF${rows.map((r) => r.map(cell).join(',')).join('\n')}\n`;
 }
 
@@ -63,6 +76,7 @@ async function run(db: Db, argv: string[]): Promise<void> {
   console.log(
     `${entities.length} items: ${plan.answers.length} new answers, ` +
       `${plan.answers.reduce((n, a) => n + a.aliasKeys.length, 0) + plan.aliases.length} new spellings, ` +
+      `${plan.sitelinks.length} existing answers with sitelinks, ` +
       `${plan.skipped.length} skipped`,
   );
   const out = values['dry-run'];

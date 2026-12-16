@@ -1,6 +1,6 @@
 /** Database side of the admin CLI (V1.2): prompt bank and daily sets (PROJECT_SPEC §10.3). */
 import type { SeedPrompt } from '@anqa/content';
-import { addDays, dayNumberFor, matchesLetterRule } from '@anqa/shared';
+import { ADMIN_ACCEPT_PRIOR, addDays, dayNumberFor, matchesLetterRule } from '@anqa/shared';
 import type { PromptStatus } from '../../generated/prisma/client';
 import { approvalProblems } from '../services/prompt-admin';
 import { planSchedule, shortfall, type DayPlan } from '../services/schedule';
@@ -269,13 +269,19 @@ async function assertUnused(db: Db, promptId: string, key: string): Promise<void
   if (answer || alias) throw new Error(`"${key}" is already a valid answer or alias`);
 }
 
-/** Promotes `input` to a VALID answer (source ADMIN) and removes it from the queue. */
+/**
+ * Promotes `input` to a VALID answer (source ADMIN) and removes it from the queue. Its prior
+ * defaults to ADMIN_ACCEPT_PRIOR (§8.4), not the unseen epsilon.
+ */
 export async function reviewAccept(
   db: Db,
   slug: string,
   input: string,
   display?: string,
+  priorShare: number = ADMIN_ACCEPT_PRIOR,
 ): Promise<string> {
+  if (!Number.isFinite(priorShare) || priorShare < 0 || priorShare > 1)
+    throw new Error(`prior must be a number from 0 to 1, got ${priorShare}`);
   const key = reviewKey(input);
   const promptId = await promptIdOf(db, slug, key);
   await assertUnused(db, promptId, key);
@@ -287,6 +293,7 @@ export async function reviewAccept(
         matchKey: key,
         source: 'ADMIN',
         checkedAt: new Date(),
+        priorShare,
       },
     }),
     db.rejectedAnswer.deleteMany({ where: { promptId, key } }),
@@ -376,8 +383,23 @@ export async function applyImport(db: Db, promptId: string, plan: ImportPlan): P
         matchKey: a.matchKey,
         source: 'WIKIDATA' as const,
         checkedAt: now,
+        sitelinks: a.sitelinks,
+        priorShare: a.priorShare,
       })),
     });
+    if (plan.sitelinks.length > 0)
+      // Backfill for answers imported before sitelinks were stored: one statement; a prior set
+      // by hand (CSV import) is kept.
+      await tx.$executeRaw`
+        UPDATE "CanonicalAnswer" AS a
+        SET "sitelinks" = t.n, "priorShare" = COALESCE(a."priorShare", t.prior)
+        FROM unnest(
+          ${plan.sitelinks.map((s) => s.matchKey)}::text[],
+          ${plan.sitelinks.map((s) => s.sitelinks)}::int[],
+          ${plan.sitelinks.map((s) => s.priorShare)}::float8[]
+        ) AS t(k, n, prior)
+        WHERE a."promptId" = ${promptId} AND a."matchKey" = t.k
+          AND a."source" = 'WIKIDATA'::"AnswerSource" AND a."sitelinks" IS NULL`;
     const targets = [
       ...plan.answers.map((a) => a.matchKey),
       ...plan.aliases.map((a) => a.matchKey),

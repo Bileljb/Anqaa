@@ -80,19 +80,19 @@ An answer is valid only if a source confirms it (§8.3.1): the seeded list, a Wi
 
 ```sh
 pnpm --filter @anqa/api admin review list [--prompt arab-city] [--min 3]
-pnpm --filter @anqa/api admin review accept arab-city شفشاون            # new VALID answer
+pnpm --filter @anqa/api admin review accept arab-city شفشاون            # new VALID answer, prior 0.001 (--prior to change)
 pnpm --filter @anqa/api admin review alias arab-city "cairo city" القاهرة  # another spelling
 pnpm --filter @anqa/api admin review reject arab-city xyzzy               # INVALID: «غير صالح»
 ```
 
-Reference lists from Wikidata (`packages/content/wikidata/*.rq` holds the queries and documents the expected variables). Always review the dry run first:
+Reference lists from Wikidata (`packages/content/wikidata/*.rq` holds the queries and documents the expected variables). Each query must return `?links` (`wikibase:sitelinks`): the item's Wikipedia sitelink count sets its prior (spec §8.4). Always review the dry run first:
 
 ```sh
 pnpm --filter @anqa/api wikidata arab-city ../../packages/content/wikidata/arab-city.rq --dry-run cities.csv
 pnpm --filter @anqa/api wikidata arab-city ../../packages/content/wikidata/arab-city.rq
 ```
 
-The import only adds answers and spellings; existing ones are never changed. Live players see review and import changes within 60 s.
+The import only adds answers and spellings; existing ones are never changed, except that Wikidata answers imported without sitelinks get them (and a prior, if they have none). Live players see review and import changes within 60 s.
 
 ### Redis (V1.4)
 
