@@ -1,0 +1,17 @@
+# Reference list for prompt `world-capital` (§8.3.1).
+# Capitals of current sovereign states outside the Arab League (same country list as arab-city.rq).
+# Import: pnpm --filter @anqa/api wikidata world-capital ../../packages/content/wikidata/world-capital.rq --dry-run out.csv
+SELECT ?item ?labelAr ?links ?altAr ?labelEn WHERE {
+  ?country wdt:P31 wd:Q3624078 ;
+           wdt:P36 ?item .
+  FILTER NOT EXISTS { ?country wdt:P576 ?end }
+  FILTER(?country NOT IN (
+    wd:Q79, wd:Q851, wd:Q878, wd:Q1028, wd:Q262, wd:Q948, wd:Q1016, wd:Q1049, wd:Q796, wd:Q858, wd:Q810,
+    wd:Q822, wd:Q219060, wd:Q817, wd:Q846, wd:Q398, wd:Q842, wd:Q805, wd:Q1025, wd:Q1045, wd:Q977, wd:Q970
+  ))
+  ?item wikibase:sitelinks ?links .
+  ?item rdfs:label ?labelAr . FILTER(LANG(?labelAr) = "ar")
+  OPTIONAL { ?item skos:altLabel ?altAr . FILTER(LANG(?altAr) = "ar") }
+  OPTIONAL { ?item rdfs:label ?labelEn . FILTER(LANG(?labelEn) = "en") }
+}
+ORDER BY DESC(?links)

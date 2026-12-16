@@ -1,0 +1,14 @@
+# Reference list for prompt `football-club` (§8.3.1).
+# Well-known football clubs (at least 40 Wikipedia sitelinks); «نادي ريال مدريد» also matches «ريال مدريد».
+# Import: pnpm --filter @anqa/api wikidata football-club ../../packages/content/wikidata/football-club.rq --dry-run out.csv
+SELECT ?item ?labelAr ?links ?altAr ?altShort ?labelEn WHERE {
+  ?item wdt:P31 wd:Q476028 ;
+        wikibase:sitelinks ?links .
+  FILTER(?links >= 40)
+  ?item rdfs:label ?labelAr . FILTER(LANG(?labelAr) = "ar")
+  BIND(REPLACE(?labelAr, "^(ال)?نادي ", "") AS ?altShort)
+  # Some clubs carry an award's name as an alias; never let it score.
+  OPTIONAL { ?item skos:altLabel ?altAr . FILTER(LANG(?altAr) = "ar" && !CONTAINS(?altAr, "جائزة")) }
+  OPTIONAL { ?item rdfs:label ?labelEn . FILTER(LANG(?labelEn) = "en") }
+}
+ORDER BY DESC(?links)

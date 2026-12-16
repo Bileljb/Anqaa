@@ -1,0 +1,12 @@
+# Reference list for prompt `landlocked` (§8.3.1).
+# Current sovereign states that are landlocked.
+# Import: pnpm --filter @anqa/api wikidata landlocked ../../packages/content/wikidata/landlocked.rq --dry-run out.csv
+SELECT ?item ?labelAr ?links ?altAr ?labelEn WHERE {
+  ?item wdt:P31 wd:Q123480 , wd:Q3624078 ;
+        wikibase:sitelinks ?links .
+  FILTER NOT EXISTS { ?item wdt:P576 ?end }
+  ?item rdfs:label ?labelAr . FILTER(LANG(?labelAr) = "ar")
+  OPTIONAL { ?item skos:altLabel ?altAr . FILTER(LANG(?altAr) = "ar") }
+  OPTIONAL { ?item rdfs:label ?labelEn . FILTER(LANG(?labelEn) = "en") }
+}
+ORDER BY DESC(?links)

@@ -1,0 +1,14 @@
+# Reference list for prompt `language` (§8.3.1).
+# Well-known languages (at least 60 Wikipedia sitelinks); «اللغة الفرنسية» also matches «الفرنسية».
+# Import: pnpm --filter @anqa/api wikidata language ../../packages/content/wikidata/language.rq --dry-run out.csv
+SELECT ?item ?labelAr ?links ?altAr ?altShort ?labelEn WHERE {
+  VALUES ?type { wd:Q34770 wd:Q1288568 }
+  ?item wdt:P31 ?type ;
+        wikibase:sitelinks ?links .
+  FILTER(?links >= 60)
+  ?item rdfs:label ?labelAr . FILTER(LANG(?labelAr) = "ar")
+  BIND(REPLACE(?labelAr, "^(ال)?لغة ", "") AS ?altShort)
+  OPTIONAL { ?item skos:altLabel ?altAr . FILTER(LANG(?altAr) = "ar") }
+  OPTIONAL { ?item rdfs:label ?labelEn . FILTER(LANG(?labelEn) = "en") }
+}
+ORDER BY DESC(?links)

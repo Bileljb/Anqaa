@@ -1,0 +1,13 @@
+# Reference list for prompt `african-country` (§8.3.1).
+# Current sovereign states on the African continent.
+# Import: pnpm --filter @anqa/api wikidata african-country ../../packages/content/wikidata/african-country.rq --dry-run out.csv
+SELECT ?item ?labelAr ?links ?altAr ?labelEn WHERE {
+  ?item wdt:P31 wd:Q3624078 ;
+        wdt:P30 wd:Q15 ;
+        wikibase:sitelinks ?links .
+  FILTER NOT EXISTS { ?item wdt:P576 ?end }
+  ?item rdfs:label ?labelAr . FILTER(LANG(?labelAr) = "ar")
+  OPTIONAL { ?item skos:altLabel ?altAr . FILTER(LANG(?altAr) = "ar") }
+  OPTIONAL { ?item rdfs:label ?labelEn . FILTER(LANG(?labelEn) = "en") }
+}
+ORDER BY DESC(?links)

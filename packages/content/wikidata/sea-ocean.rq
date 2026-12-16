@@ -1,0 +1,14 @@
+# Reference list for prompt `sea-ocean` (§8.3.1).
+# Oceans and well-known seas (at least 30 Wikipedia sitelinks): items whose type is sea, ocean or
+# a direct subclass of sea (marginal sea, inland sea…). A full subclass walk times out.
+# Import: pnpm --filter @anqa/api wikidata sea-ocean ../../packages/content/wikidata/sea-ocean.rq --dry-run out.csv
+SELECT ?item ?labelAr ?links ?altAr ?labelEn WHERE {
+  { VALUES ?type { wd:Q165 wd:Q9430 } } UNION { ?type wdt:P279 wd:Q165 }
+  ?item wdt:P31 ?type ;
+        wikibase:sitelinks ?links .
+  FILTER(?links >= 30)
+  ?item rdfs:label ?labelAr . FILTER(LANG(?labelAr) = "ar")
+  OPTIONAL { ?item skos:altLabel ?altAr . FILTER(LANG(?altAr) = "ar") }
+  OPTIONAL { ?item rdfs:label ?labelEn . FILTER(LANG(?labelEn) = "en") }
+}
+ORDER BY DESC(?links)

@@ -1,0 +1,13 @@
+# Reference list for prompt `island` (§8.3.1).
+# Well-known islands (at least 50 Wikipedia sitelinks); «جزيرة كريت» also matches «كريت».
+# Import: pnpm --filter @anqa/api wikidata island ../../packages/content/wikidata/island.rq --dry-run out.csv
+SELECT ?item ?labelAr ?links ?altAr ?altShort ?labelEn WHERE {
+  ?item wdt:P31 wd:Q23442 ;
+        wikibase:sitelinks ?links .
+  FILTER(?links >= 50)
+  ?item rdfs:label ?labelAr . FILTER(LANG(?labelAr) = "ar")
+  BIND(REPLACE(?labelAr, "^(ال)?جزيرة ", "") AS ?altShort)
+  OPTIONAL { ?item skos:altLabel ?altAr . FILTER(LANG(?altAr) = "ar") }
+  OPTIONAL { ?item rdfs:label ?labelEn . FILTER(LANG(?labelEn) = "en") }
+}
+ORDER BY DESC(?links)

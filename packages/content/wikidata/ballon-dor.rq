@@ -1,0 +1,14 @@
+# Reference list for prompt `ballon-dor` (§8.3.1).
+# Winners of the Ballon d'Or (Q166177) and the FIFA Ballon d'Or of 2010–2015 (Q2291862).
+# Import: pnpm --filter @anqa/api wikidata ballon-dor ../../packages/content/wikidata/ballon-dor.rq --dry-run out.csv
+SELECT ?item ?labelAr ?links ?altAr ?labelEn ?altEn WHERE {
+  VALUES ?award { wd:Q166177 wd:Q2291862 }
+  ?item wdt:P166 ?award ;
+        wikibase:sitelinks ?links .
+  ?item rdfs:label ?labelAr . FILTER(LANG(?labelAr) = "ar")
+  # Some winners carry the award's own name as an alias; never let it score.
+  OPTIONAL { ?item skos:altLabel ?altAr . FILTER(LANG(?altAr) = "ar" && !CONTAINS(?altAr, "جائزة")) }
+  OPTIONAL { ?item rdfs:label ?labelEn . FILTER(LANG(?labelEn) = "en") }
+  OPTIONAL { ?item skos:altLabel ?altEn . FILTER(LANG(?altEn) = "en") }
+}
+ORDER BY DESC(?links)
