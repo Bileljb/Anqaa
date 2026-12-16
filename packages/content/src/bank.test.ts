@@ -1,4 +1,4 @@
-import { matchesLetterRule, normalizeAnswer } from '@anqa/shared';
+import { matchesLetterRule, normalizeAnswer, tierForShare } from '@anqa/shared';
 import { describe, expect, it } from 'vitest';
 import { PROMPT_BANK } from './bank';
 import { LONG_TAIL, LONG_TAIL_EXEMPT } from './long-tail';
@@ -63,12 +63,21 @@ describe('long tail (§8.4)', () => {
       expect(slugs.has(slug), slug).toBe(true);
   });
 
-  it('keeps long-tail priors between 0.0003 and 0.005', () => {
+  it('keeps long-tail priors at the 0.0002 floor or between 0.0003 and 0.005', () => {
     for (const [slug, answers] of Object.entries(LONG_TAIL))
       for (const a of answers)
-        expect(a.prior >= 0.0003 && a.prior <= 0.005, `${slug}: ${a.display} ${a.prior}`).toBe(
-          true,
-        );
+        expect(
+          a.prior === 0.0002 || (a.prior >= 0.0003 && a.prior <= 0.005),
+          `${slug}: ${a.display} ${a.prior}`,
+        ).toBe(true);
+  });
+
+  it('puts 2–3 answers per prompt at the floor, so legend is reachable on day one', () => {
+    for (const [slug, answers] of Object.entries(LONG_TAIL)) {
+      const floor = answers.filter((a) => a.prior === 0.0002);
+      expect(floor.length >= 2 && floor.length <= 3, `${slug}: ${floor.length}`).toBe(true);
+      for (const a of floor) expect(tierForShare(a.prior), `${slug}: ${a.display}`).toBe('legend');
+    }
   });
 });
 
