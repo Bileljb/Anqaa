@@ -24,7 +24,7 @@ import {
 import { createDb, type Db } from './client';
 import { assertNotMainDb } from './guard';
 import { PrismaStore } from './prisma-store';
-import { upsertSeedPrompt } from './prompts';
+import { TX_OPTIONS, upsertSeedPrompt } from './prompts';
 import { toSeedRows } from './seed-data';
 
 loadEnvFiles();
@@ -59,7 +59,7 @@ describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, ()
     // Seven small prompts (3 answers each) keep the fixture quick over the network.
     for (const p of V0_PROMPTS) {
       const row = toSeedRows({ ...p, slug: `it-${tag}-${p.slug}`, answers: p.answers.slice(0, 3) });
-      await db.$transaction((tx) => upsertSeedPrompt(tx, row), { timeout: 60_000 });
+      await db.$transaction((tx) => upsertSeedPrompt(tx, row), TX_OPTIONS);
       promptIds.push((await db.prompt.findUniqueOrThrow({ where: { slug: row.slug } })).id);
     }
     const set = await db.dailySet.create({

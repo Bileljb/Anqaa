@@ -102,7 +102,9 @@ export class PrismaStore implements GameStore, DurableCounts, RejectSink {
     const where = { playerId, dailySetId, mode: 'DAILY' as const };
     const existing = await this.db.run.findFirst({ where, include: runInclude });
     if (existing) return toState(existing, positions);
-    await this.db.player.upsert({ where: { id: playerId }, create: { id: playerId }, update: {} });
+    // INSERT … ON CONFLICT DO NOTHING: a Prisma upsert is a read then a create here, so racing
+    // first starts of a new player both tried the create and one failed on Player_pkey.
+    await this.db.player.createMany({ data: [{ id: playerId }], skipDuplicates: true });
     try {
       return toState(await this.db.run.create({ data: where, include: runInclude }), positions);
     } catch (err) {
