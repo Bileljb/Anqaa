@@ -216,11 +216,13 @@ export class GameService {
       await this.store.release(run.id, req.n);
       throw err;
     }
-    // Increment first, then score (§8.5).
+    // Score against the counts before this answer (§8.5), so the first player on an answer gets
+    // its prior. The increment is one atomic step that returns the counts after it; subtracting
+    // this answer gives each of two racing answers its own "before" without a separate read.
     const tier = tierForShare(
       blendedShare({
-        count: counted.count,
-        total: counted.total,
+        count: counted.count - 1,
+        total: counted.total - 1,
         priorShare: canonical.priorShare,
         priorWeight: this.config.priorWeight,
       }),

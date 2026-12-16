@@ -51,6 +51,12 @@ describe('tierForShare (§8.5 thresholds)', () => {
 describe('tierForShare(blendedShare(...))', () => {
   const base = { total: 100_000, priorWeight: 200 };
 
+  it('gives a first answer on an empty prompt exactly its prior', () => {
+    const first = { count: 0, total: 0, priorWeight: 200 };
+    expect(blendedShare({ ...first, priorShare: 0.0002 })).toBeCloseTo(0.0002, 10);
+    expect(tierForShare(blendedShare({ ...first, priorShare: 0.0002 }))).toBe('legend');
+  });
+
   it('lets a rare answer reach legend', () => {
     expect(tierForShare(blendedShare({ ...base, count: 1 }))).toBe('legend');
   });

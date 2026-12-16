@@ -358,6 +358,42 @@ describe('live scoring (§8.5, §8.6)', () => {
     expect((await counters.counts('set-2026-12-07', 1)).total).toBe(1);
   });
 
+  describe('scores against the counts before the player’s own answer', () => {
+    /** Prompt 1 gains an answer with a 0.0002 prior. */
+    beforeEach(() => {
+      const prompts = V0_PROMPTS.map((p, i) =>
+        i === 0 ? { ...p, answers: [...p.answers, { display: 'شنقيط', prior: 0.0002 }] } : p,
+      );
+      const store = new MemoryStore((date) => dayFromSeeds(date, config.epochDay, prompts));
+      game = new GameService(config, { store, counters, rejects }, () => now);
+    });
+
+    it('gives the first player on an empty prompt the prior, so 0.0002 is legend', async () => {
+      expect(await answerFirst(P1, 'شنقيط')).toMatchObject({ tier: 'legend', points: 100 });
+    });
+
+    it('still counts every answer', async () => {
+      await answerFirst(P1, 'شنقيط');
+      await answerFirst(P2, 'شنقيط');
+      await answerFirst('player-three-cc', 'القاهرة');
+      const { byCanonical, total } = await counters.counts('set-2026-12-07', 1);
+      expect(total).toBe(3);
+      expect([...byCanonical.values()].sort()).toEqual([1, 2]);
+    });
+
+    it('counts two racing first answers once each, and only one sees an empty prompt', async () => {
+      const results = await Promise.all([answerFirst(P1, 'شنقيط'), answerFirst(P2, 'شنقيط')]);
+      const { byCanonical, total } = await counters.counts('set-2026-12-07', 1);
+      expect(total).toBe(2);
+      expect([...byCanonical.values()]).toEqual([2]);
+      // Before-counts (0, 0) → 0.0002 legend; (1, 1) → (1 + 0.04) / 201 ≈ 0.0052 rare.
+      expect(results.map((r) => r.status === 'accepted' && r.tier).sort()).toEqual([
+        'legend',
+        'rare',
+      ]);
+    });
+  });
+
   it('scores against current counts: a rare answer gets common as players pick it', async () => {
     // The least likely seeded answer to prompt 1 starts rare (prior blending, PRIOR_WEIGHT=200).
     const rarest = [...V0_PROMPTS[0]!.answers].sort((a, b) => a.prior - b.prior)[0]!;

@@ -9,9 +9,9 @@ import {
 export type Validity = 'VALID' | 'INVALID' | 'UNCERTAIN';
 
 export interface ShareInput {
-  /** Times this canonical answer was given, including the current answer (increment first, §8.5). */
+  /** Times this canonical answer was given before the current answer (§8.5). */
   count: number;
-  /** Valid answers to this prompt, including the current answer. */
+  /** Valid answers to this prompt before the current answer. */
   total: number;
   /** Cold-start estimate in [0, 1]; undefined for answers the prior did not predict. */
   priorShare?: number | undefined;
