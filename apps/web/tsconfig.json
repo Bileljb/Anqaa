@@ -8,6 +8,13 @@
     "plugins": [{ "name": "next" }],
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["next-env.d.ts", "src/**/*.ts", "src/**/*.tsx", ".next/types/**/*.ts", ".next-e2e/types/**/*.ts", ".next-measure/types/**/*.ts"],
+  "include": [
+    "next-env.d.ts",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next-e2e/types/**/*.ts",
+    ".next-measure/types/**/*.ts"
+  ],
   "exclude": ["node_modules"]
 }

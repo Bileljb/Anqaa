@@ -15,8 +15,10 @@ import { fmt, ar } from '@/i18n/ar';
 import { api, ApiError } from '@/lib/api';
 import { track } from '@/lib/analytics';
 import { emptyProgress, loadProgress, saveProgress, type RunProgress } from '@/lib/run-progress';
+import { useReducedMotion } from '@/lib/reduced-motion';
 import { playOutcome, setSoundEnabled, soundEnabled } from '@/lib/sound';
 import { turnstileToken } from '@/lib/turnstile';
+import type { SkyHandle } from '@/sky/SkyScene';
 import { AltitudeRuler, Hud } from './Hud';
 import { Results } from './Results';
 import { Sprite } from './Sprite';
@@ -46,7 +48,11 @@ export function Game() {
   const [pending, setPending] = useState<{ input: string; display: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [outcomes, setOutcomes] = useState<RunProgress>(emptyProgress);
-  const [burst, setBurst] = useState<{ n: number; tier: 'gem' | 'legend' } | null>(null);
+  const scene = useRef<SkyHandle | null>(null);
+  const onSceneReady = useCallback((handle: SkyHandle | null) => {
+    scene.current = handle;
+  }, []);
+  const reducedMotion = useReducedMotion();
   const [sound, setSound] = useState(soundEnabled);
   const runId = useRef<string | null>(null);
   const booted = useRef(false);
@@ -129,7 +135,7 @@ export function Game() {
     soundRef.current = sound;
   }, [sound]);
 
-  // Once per settled prompt, whichever path settled it: analytics, HUD progress, sound, burst.
+  // Once per settled prompt, whichever path settled it: analytics, HUD progress, sound, scene.
   const revealed = phase.kind === 'reveal' ? phase : null;
   useEffect(() => {
     if (!revealed) return;
@@ -141,7 +147,7 @@ export function Game() {
       return updated;
     });
     playOutcome(tier, soundRef.current);
-    if (tier === 'gem' || tier === 'legend') setBurst({ n: revealed.n, tier });
+    if (tier === 'gem' || tier === 'legend') scene.current?.play(tier);
   }, [revealed]);
 
   const toggleSound = useCallback((on: boolean) => {
@@ -238,7 +244,7 @@ export function Game() {
   return (
     <>
       {/* Stays mounted across all prompts and the results, so the bird keeps its altitude. */}
-      <SkyScene altitude={altitude} burst={burst} />
+      <SkyScene altitude={altitude} reducedMotion={reducedMotion} onReady={onSceneReady} />
       {ruler && <AltitudeRuler altitude={altitude} />}
       {/* Where the ruler sits in the page gutter (narrow screens), keep the cards clear of it. */}
       <div className={`flex flex-1 flex-col ${ruler ? 'max-[500px]:pe-2' : ''}`}>

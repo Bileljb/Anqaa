@@ -1,7 +1,7 @@
 'use client';
 
 import { OUTCOME_COLOR } from '@anqa/content/theme';
-import { MAX_ALTITUDE, PROMPTS_PER_DAY } from '@anqa/shared';
+import { MAX_ALTITUDE, PROMPTS_PER_DAY, ZONE_FLOORS, ZONE_IDS, zoneAt } from '@anqa/shared';
 import { fmt, ar } from '@/i18n/ar';
 import type { RunProgress } from '@/lib/run-progress';
 
@@ -85,18 +85,42 @@ function SoundToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) =>
 }
 
 /**
- * Side altitude ruler (0–7000 m) with the player's marker, on the inline-end edge beside the
- * content column. Decorative: the altitude is read out in the HUD text.
+ * Side altitude ruler (0–7000 m) on the inline-end edge beside the content column: one segment
+ * per sky zone (§9.1) with its name, ticks every 1000 m and the player's marker. Decorative:
+ * the altitude is read out in the HUD text.
  */
 export function AltitudeRuler({ altitude }: { altitude: number }) {
   const ticks = MAX_ALTITUDE / 1000;
   const at = Math.min(1, altitude / MAX_ALTITUDE) * 100;
+  const current = zoneAt(altitude).id;
   return (
     <div
       aria-hidden
       className="pointer-events-none fixed top-28 bottom-28 w-2 end-[max(4px,calc(50%-14rem-20px))]"
     >
-      <div className="absolute inset-y-0 start-1/2 w-px bg-white/25" />
+      {ZONE_IDS.map((id) => {
+        const { from, to } = zoneAt(ZONE_FLOORS[id]);
+        return (
+          <div
+            key={id}
+            className="absolute inset-x-0"
+            style={{
+              bottom: `${(from / MAX_ALTITUDE) * 100}%`,
+              height: `${((to - from) / MAX_ALTITUDE) * 100}%`,
+            }}
+          >
+            <div className="absolute inset-y-0 start-1/2 w-px bg-white/25" />
+            {/* Reads bottom to top, like the climb; a dark backing keeps it AA over clouds. */}
+            <span
+              className={`absolute top-1/2 start-1/2 -translate-y-1/2 translate-x-1/2 rotate-180 rounded-sm bg-night/80 px-px py-1 text-[10px] leading-none whitespace-nowrap [writing-mode:vertical-rl] ${
+                id === current ? 'text-dawn' : 'text-ink-soft'
+              }`}
+            >
+              {ar.zones[id]}
+            </span>
+          </div>
+        );
+      })}
       {Array.from({ length: ticks + 1 }, (_, i) => (
         <div
           key={i}

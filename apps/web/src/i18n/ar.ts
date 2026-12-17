@@ -1,4 +1,4 @@
-import type { BandId, InvalidReason, TierId } from '@anqa/shared';
+import type { BandId, InvalidReason, TierId, ZoneId } from '@anqa/shared';
 
 /** Arabic UI strings. Every user-facing string lives here (§0 rule 8). */
 export const ar = {
@@ -58,6 +58,13 @@ export const ar = {
     soundOn: 'الصوت يعمل',
     soundOff: 'الصوت مكتوم',
   },
+  /** Sky zones by altitude (§9.1). */
+  zones: {
+    clouds: 'السحب',
+    heights: 'الأعالي',
+    stars: 'النجوم',
+    throne: 'عرش العنقاء',
+  } satisfies Record<ZoneId, string>,
   invalid: {
     empty: 'اكتب جوابًا أولًا.',
     too_long: 'الجواب طويل جدًا.',

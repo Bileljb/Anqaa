@@ -3,7 +3,7 @@
  * Tier accents get brighter with rarity; every accent and the UI ink stay WCAG AA (4.5:1)
  * against every sky color the text can sit on (see theme.test.ts).
  */
-import type { Outcome } from '@anqa/shared';
+import type { Outcome, ZoneId } from '@anqa/shared';
 
 /** Accent per outcome: muted for common tiers, bright for rare ones. */
 export const OUTCOME_COLOR: Readonly<Record<Outcome, string>> = {
@@ -27,19 +27,37 @@ export const OUTCOME_GLOW: Readonly<Record<Outcome, number>> = {
 
 export const INK = '#f4efe6';
 
-/**
- * Sky gradient keyframes by altitude fraction (0 = ground, 1 = 7000 m): the color at the top
- * and at the bottom of the screen. Dusk at the ground, deep indigo, then near-black with stars.
- */
-export const SKY_STOPS: ReadonlyArray<{ at: number; top: string; bottom: string }> = [
-  { at: 0, top: '#1d1a45', bottom: '#4b2950' },
-  { at: 0.35, top: '#151744', bottom: '#2c2160' },
-  { at: 0.7, top: '#0b0d30', bottom: '#1b1a52' },
-  { at: 1, top: '#04051a', bottom: '#10123f' },
-];
+/** Secondary text and the warm accent, as in globals.css (`--color-ink-soft`, `--color-dawn`). */
+export const INK_SOFT = '#b9c0d6';
+export const DAWN = '#f6b25b';
 
-/** Warm horizon glow drawn over the bottom of the sky near the ground. */
-export const HORIZON_GLOW = '#5c2a46';
+/**
+ * Sky colors per zone (§9.1), top and bottom of the screen. The scene blends neighbouring
+ * zones across borders by altitude; every text color stays AA on each (theme.test.ts).
+ */
+export const ZONE_SKY: Readonly<Record<ZoneId, { top: string; bottom: string }>> = {
+  clouds: { top: '#21173f', bottom: '#2b1415' }, // dusk: purple above, ember-orange below
+  heights: { top: '#131544', bottom: '#1c1849' }, // deep indigo
+  stars: { top: '#070b24', bottom: '#0e1434' }, // near-black navy
+  throne: { top: '#030312', bottom: '#0a0a24' }, // darkest
+};
+
+/** Warm horizon glow over the lower sky in the clouds zone, at most this opaque. */
+export const HORIZON_GLOW = '#7a3418';
+export const HORIZON_GLOW_ALPHA = 0.35;
+
+/** Pixel cloud tones (light top, shaded underside). */
+export const CLOUD_LIGHT = '#c6b8e2';
+export const CLOUD_SHADE = '#8a78b8';
+/** Most a cloud shows behind the content column, so text over it stays AA. */
+export const CLOUD_ALPHA_BEHIND_CONTENT = 0.12;
+
+/** Throne-zone aurora bands: the legend gold and the rare teal, faint. */
+export const AURORA_COLORS = [OUTCOME_COLOR.legend, OUTCOME_COLOR.rare] as const;
+export const AURORA_ALPHA = 0.14;
+
+/** Gold shimmer column behind the Anqa reveal, at most this opaque. */
+export const SHIMMER_ALPHA = 0.12;
 
 export function hexToRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);

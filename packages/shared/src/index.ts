@@ -8,3 +8,4 @@ export * from './stats';
 export * from './tiers';
 export * from './tiers.config';
 export * from './types';
+export * from './zones';

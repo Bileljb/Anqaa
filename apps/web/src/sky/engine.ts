@@ -1,6 +1,16 @@
-import { MAX_ALTITUDE } from '@anqa/shared';
-import { PLAYER_FRAME } from '@anqa/content/sprites';
-import { HORIZON_GLOW, SKY_STOPS, hexToRgb } from '@anqa/content/theme';
+import { MAX_ALTITUDE, ZONE_IDS, zoneWeights, type ZoneId } from '@anqa/shared';
+import { PLAYER_FRAME, type SpriteId } from '@anqa/content/sprites';
+import {
+  AURORA_ALPHA,
+  AURORA_COLORS,
+  CLOUD_ALPHA_BEHIND_CONTENT,
+  CLOUD_LIGHT,
+  CLOUD_SHADE,
+  HORIZON_GLOW,
+  HORIZON_GLOW_ALPHA,
+  ZONE_SKY,
+  hexToRgb,
+} from '@anqa/content/theme';
 import { makeCanvas, type SpriteAtlas } from './atlas';
 import { birdY, clamp01, riseAltitude } from './motion';
 
@@ -15,9 +25,32 @@ const CLOUD_LAYERS = [
 ];
 /** Width of the content column in CSS pixels (`max-w-md` on <main>). */
 const CONTENT_COLUMN_PX = 448;
-/** Most a cloud may show behind the content column, so text stays readable over it. */
-const CLOUD_ALPHA_BEHIND_CONTENT = 0.25;
-const STAR_COUNT = 70;
+const STAR_COUNT = 120;
+/** Frame interval on low-end devices (about 30 fps). */
+const LOW_END_FRAME_MS = 1000 / 30;
+
+/** What each zone puts in the sky (§9.1); blended across borders by `zoneWeights`. */
+const ZONE_LOOK: Readonly<
+  Record<
+    ZoneId,
+    {
+      clouds: number;
+      stars: number;
+      shooting: number;
+      aurora: number;
+      embers: number;
+      glow: number;
+    }
+  >
+> = {
+  clouds: { clouds: 1, stars: 0, shooting: 0, aurora: 0, embers: 0, glow: 1 },
+  heights: { clouds: 0.35, stars: 0.3, shooting: 0, aurora: 0, embers: 0, glow: 0 },
+  stars: { clouds: 0.06, stars: 1, shooting: 1, aurora: 0, embers: 0, glow: 0 },
+  throne: { clouds: 0, stars: 0.85, shooting: 0.3, aurora: 1, embers: 1, glow: 0 },
+};
+type Look = (typeof ZONE_LOOK)[ZoneId] & { top: string; bottom: string };
+
+const EMBER_MOTE_COLORS = ['#ffb238', '#f2702f', '#fff1a8'];
 /** Pixel bursts on rare reveals: the Anqa's embers, and a shorter violet spray for a gem. */
 const BURSTS = {
   legend: {
@@ -35,7 +68,18 @@ const BURSTS = {
     speed: [12, 40],
   },
 } as const;
-export type BurstTier = keyof typeof BURSTS;
+
+/** Special moments the scene can play; solo and party screens trigger the same ones. */
+export type SceneMoment = 'legend' | 'gem' | 'zone-crossing';
+
+/** Another player's bird (party rooms): drawn at its own altitude, marked with its colour. */
+export interface OtherBird {
+  altitude: number;
+  color: string;
+  sprite: SpriteId;
+}
+/** Horizontal positions (fractions of the width) of up to four other birds. */
+const OTHER_X = [0.5, 0.66, 0.82, 0.14];
 
 interface Cloud {
   x: number;
@@ -52,25 +96,33 @@ interface Particle {
   color: string;
   size: number;
 }
+interface Rise {
+  from: number;
+  target: number;
+  shown: number;
+  t: number;
+}
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const mod = (a: number, n: number) => ((a % n) + n) % n;
+const rgb = ([r, g, b]: number[]) => `rgb(${Math.round(r!)},${Math.round(g!)},${Math.round(b!)})`;
 
-function mix(a: string, b: string, t: number): string {
-  const [ar, ag, ab] = hexToRgb(a);
-  const [br, bg, bb] = hexToRgb(b);
-  const c = (x: number, y: number) => Math.round(x + (y - x) * t);
-  return `rgb(${c(ar, br)},${c(ag, bg)},${c(ab, bb)})`;
-}
-
-/** Top and bottom sky colors at an altitude fraction, interpolated between SKY_STOPS. */
-function skyAt(a: number): { top: string; bottom: string } {
-  let i = 0;
-  while (i < SKY_STOPS.length - 2 && a > SKY_STOPS[i + 1]!.at) i++;
-  const lo = SKY_STOPS[i]!;
-  const hi = SKY_STOPS[i + 1]!;
-  const t = clamp01((a - lo.at) / (hi.at - lo.at));
-  return { top: mix(lo.top, hi.top, t), bottom: mix(lo.bottom, hi.bottom, t) };
+/** The sky at an altitude: zone colors and features, weighted by `zoneWeights`. */
+function lookAt(meters: number): Look {
+  const w = zoneWeights(meters);
+  const sum = (f: (id: ZoneId) => number) => ZONE_IDS.reduce((s, id) => s + w[id] * f(id), 0);
+  const color = (pick: (id: ZoneId) => string) =>
+    rgb([0, 1, 2].map((i) => sum((id) => hexToRgb(pick(id))[i]!)));
+  return {
+    top: color((id) => ZONE_SKY[id].top),
+    bottom: color((id) => ZONE_SKY[id].bottom),
+    clouds: sum((id) => ZONE_LOOK[id].clouds),
+    stars: sum((id) => ZONE_LOOK[id].stars),
+    shooting: sum((id) => ZONE_LOOK[id].shooting),
+    aurora: sum((id) => ZONE_LOOK[id].aurora),
+    embers: sum((id) => ZONE_LOOK[id].embers),
+    glow: sum((id) => ZONE_LOOK[id].glow),
+  };
 }
 
 /** A soft two-tone pixel cloud built from overlapping circles. */
@@ -88,17 +140,25 @@ function cloudSprite(scale: number): HTMLCanvasElement {
     for (let x = 0; x < w; x++) {
       const inside = puffs.some((p) => (x - p.x) ** 2 + (y - p.y) ** 2 <= p.r ** 2);
       if (!inside || y >= h - 1) continue;
-      ctx.fillStyle = y > h * 0.62 ? '#8a78b8' : '#c6b8e2';
+      ctx.fillStyle = y > h * 0.62 ? CLOUD_SHADE : CLOUD_LIGHT;
       ctx.fillRect(x, y, 1, 1);
     }
   }
   return c;
 }
 
+/** True on devices likely to struggle at 60 fps (few cores or little memory). */
+function isLowEnd(): boolean {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  return (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
+}
+
 /**
- * The persistent sky behind the play screens (§9): altitude-shifting gradient, three parallax
- * cloud layers, twinkling stars, ambient motes and the player's bird. Plain canvas 2D, no game
- * library. With reduced motion it draws a single static frame per change and no particles.
+ * The sky behind the play screens (§9, §9.1). Everything is derived from the local altitude:
+ * the zone palette, clouds, stars, shooting stars, the throne aurora and embers, blended across
+ * zone borders. Draws the local bird and up to four other birds (party rooms), and plays
+ * special moments on request. Plain canvas 2D, no game library. With reduced motion it draws
+ * a single static frame per change and no particles.
  */
 export class SkyEngine {
   private ctx: CanvasRenderingContext2D;
@@ -106,20 +166,21 @@ export class SkyEngine {
   private h = 0;
   private raf = 0;
   private last = 0;
+  private lastDraw = 0;
   private time = 0;
   private running = false;
-  private target = 0;
-  /** Altitude the bird is drawn at, rising from `birdFrom` to `target`. */
-  private bird = 0;
-  private birdFrom = 0;
-  private riseT = 0;
+  private readonly minFrameMs: number;
+  /** The local bird; the camera (and so the sky) follows it more slowly. */
+  private bird: Rise = { from: 0, target: 0, shown: 0, t: 0 };
   private cam = 0;
   private flap = 0;
+  private others: (OtherBird & { rise: Rise })[] = [];
   private reduced: boolean;
   private clouds: Cloud[][] = [];
   private stars: { x: number; y: number; phase: number; speed: number }[] = [];
   private motes: Particle[] = [];
   private embers: Particle[] = [];
+  private shooting: { x: number; y: number; life: number } | null = null;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -128,6 +189,7 @@ export class SkyEngine {
   ) {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
     this.reduced = reducedMotion;
+    this.minFrameMs = isLowEnd() ? LOW_END_FRAME_MS : 0;
     this.resize();
     document.addEventListener('visibilitychange', this.onVisibility);
   }
@@ -148,7 +210,7 @@ export class SkyEngine {
     );
     this.stars = Array.from({ length: STAR_COUNT }, () => ({
       x: Math.floor(rand(0, w)),
-      y: Math.floor(rand(0, h * 0.85)),
+      y: Math.floor(rand(0, h * 0.9)),
       phase: rand(0, Math.PI * 2),
       speed: rand(0.8, 2.4),
     }));
@@ -158,15 +220,21 @@ export class SkyEngine {
     this.draw();
   }
 
+  /** The local player's altitude; the background and zone follow it. */
   setAltitude(meters: number, instant = false): void {
-    if (meters > this.target + 1) this.flap = 1.1;
-    const target = Math.min(meters, MAX_ALTITUDE);
-    if (target !== this.target) {
-      this.birdFrom = this.bird;
-      this.riseT = 0;
-    }
-    this.target = target;
-    if (instant || this.reduced) this.bird = this.birdFrom = this.cam = this.target;
+    if (meters > this.bird.target + 1) this.flap = 1.1;
+    this.retarget(this.bird, meters, instant);
+    if (instant || this.reduced) this.cam = this.bird.target;
+    if (this.reduced) this.draw();
+  }
+
+  /** Other players' birds (party rooms), at most four. */
+  setOthers(others: readonly OtherBird[]): void {
+    this.others = others.slice(0, OTHER_X.length).map((o, i) => {
+      const rise = this.others[i]?.rise ?? { from: 0, target: 0, shown: 0, t: 0 };
+      this.retarget(rise, o.altitude, false);
+      return { ...o, rise };
+    });
     if (this.reduced) this.draw();
   }
 
@@ -176,12 +244,55 @@ export class SkyEngine {
     this.resize();
     if (reduced) {
       this.stop();
-      this.setAltitude(this.target, true);
+      this.setAltitude(this.bird.target, true);
     } else this.start();
   }
 
+  /** Plays a special moment. Particles are skipped with reduced motion. */
+  play(moment: SceneMoment): void {
+    if (moment === 'legend' || moment === 'gem') this.burst(moment);
+  }
+
+  start(): void {
+    if (this.running || this.reduced || document.hidden) return;
+    this.running = true;
+    this.last = this.lastDraw = performance.now();
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
+  stop(): void {
+    this.running = false;
+    cancelAnimationFrame(this.raf);
+  }
+
+  destroy(): void {
+    this.stop();
+    document.removeEventListener('visibilitychange', this.onVisibility);
+  }
+
+  private onVisibility = () => (document.hidden ? this.stop() : this.start());
+
+  private retarget(rise: Rise, meters: number, instant: boolean): void {
+    const target = Math.min(Math.max(meters, 0), MAX_ALTITUDE);
+    if (target !== rise.target) Object.assign(rise, { from: rise.shown, target, t: 0 });
+    if (instant || this.reduced) Object.assign(rise, { from: target, shown: target });
+  }
+
+  private frame = (now: number) => {
+    if (!this.running) return;
+    this.raf = requestAnimationFrame(this.frame);
+    // Low-end devices: skip frames to hold about 30 fps.
+    if (now - this.lastDraw < this.minFrameMs) return;
+    this.lastDraw = now;
+    // A frame's timestamp can precede the performance.now() taken in start().
+    const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    this.update(dt);
+    this.draw();
+  };
+
   /** Pixel burst from the bird on a gem or Anqa reveal; none with reduced motion. */
-  burst(tier: BurstTier): void {
+  private burst(tier: 'legend' | 'gem'): void {
     if (this.reduced) return;
     const b = BURSTS[tier];
     const { x, y } = this.birdPos();
@@ -203,45 +314,22 @@ export class SkyEngine {
     }
   }
 
-  start(): void {
-    if (this.running || this.reduced || document.hidden) return;
-    this.running = true;
-    this.last = performance.now();
-    this.raf = requestAnimationFrame(this.frame);
-  }
-
-  stop(): void {
-    this.running = false;
-    cancelAnimationFrame(this.raf);
-  }
-
-  destroy(): void {
-    this.stop();
-    document.removeEventListener('visibilitychange', this.onVisibility);
-  }
-
-  private onVisibility = () => (document.hidden ? this.stop() : this.start());
-
-  private frame = (now: number) => {
-    if (!this.running) return;
-    // A frame's timestamp can precede the performance.now() taken in start().
-    const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
-    this.last = now;
-    this.update(dt);
-    this.draw();
-    this.raf = requestAnimationFrame(this.frame);
-  };
-
+  /** An ambient mote; in the throne zone, mostly slow embers instead. */
   private mote(y: number): Particle {
-    const life = rand(4, 9);
+    const ember = Math.random() < lookAt(this.cam).embers;
+    const life = ember ? rand(6, 11) : rand(4, 9);
     return {
       x: rand(0, this.w),
       y,
       vx: rand(-1.5, 1.5),
-      vy: rand(-5, -1.5),
+      vy: ember ? rand(-2.5, -0.8) : rand(-5, -1.5),
       life,
       maxLife: life,
-      color: Math.random() < 0.5 ? '#ffd9a0' : '#c6b8e2',
+      color: ember
+        ? EMBER_MOTE_COLORS[Math.floor(rand(0, EMBER_MOTE_COLORS.length))]!
+        : Math.random() < 0.5
+          ? '#ffd9a0'
+          : CLOUD_LIGHT,
       size: 1,
     };
   }
@@ -249,11 +337,13 @@ export class SkyEngine {
   private update(dt: number): void {
     this.time += dt;
     const prevCam = this.cam;
-    // The bird eases up to its new height; the camera follows more slowly, so the world
+    // Birds ease up to their new heights; the camera follows more slowly, so the world
     // scrolls past.
-    this.riseT += dt;
-    this.bird = riseAltitude(this.birdFrom, this.target, this.riseT);
-    this.cam += (this.target - this.cam) * (1 - Math.exp(-dt * 1.6));
+    for (const rise of [this.bird, ...this.others.map((o) => o.rise)]) {
+      rise.t += dt;
+      rise.shown = riseAltitude(rise.from, rise.target, rise.t);
+    }
+    this.cam += (this.bird.target - this.cam) * (1 - Math.exp(-dt * 1.6));
     this.flap = Math.max(0, this.flap - dt);
     const scrolled = (this.cam - prevCam) * SCROLL_PER_M;
 
@@ -278,6 +368,17 @@ export class SkyEngine {
       e.life -= dt;
     }
     this.embers = this.embers.filter((e) => e.life > 0);
+
+    // A rare shooting star in the star zones (about one every 14 s at full strength).
+    const { shooting } = lookAt(this.cam);
+    if (this.shooting) {
+      this.shooting.x -= 70 * dt;
+      this.shooting.y += 28 * dt;
+      this.shooting.life -= dt;
+      if (this.shooting.life <= 0) this.shooting = null;
+    } else if (shooting > 0.05 && Math.random() < dt * 0.07 * shooting) {
+      this.shooting = { x: rand(this.w * 0.4, this.w), y: rand(0, this.h * 0.35), life: 0.7 };
+    }
   }
 
   private birdPos(): { x: number; y: number } {
@@ -286,63 +387,35 @@ export class SkyEngine {
     const sway = this.reduced ? 0 : Math.sin(this.time * 0.7) * 3;
     return {
       x: Math.round(this.w * 0.3 + sway),
-      y: Math.round(birdY(this.bird, this.h, height) + bob),
+      y: Math.round(birdY(this.bird.shown, this.h, height) + bob),
     };
   }
 
   private draw(): void {
     const { ctx, w, h } = this;
     if (!w || !h) return;
-    const a = clamp01(this.cam / MAX_ALTITUDE);
-    const sky = skyAt(a);
+    const look = lookAt(this.cam);
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, sky.top);
-    grad.addColorStop(1, sky.bottom);
+    grad.addColorStop(0, look.top);
+    grad.addColorStop(1, look.bottom);
     ctx.globalAlpha = 1;
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Dusk glow on the horizon, fading out over the first ~1500 m.
-    const glow = 1 - clamp01(a / 0.22);
-    if (glow > 0) {
+    // Dusk glow on the horizon in the clouds zone.
+    if (look.glow > 0) {
       const g = ctx.createLinearGradient(0, h * 0.55, 0, h);
       const [r, gg, b] = hexToRgb(HORIZON_GLOW);
       g.addColorStop(0, `rgba(${r},${gg},${b},0)`);
-      g.addColorStop(1, `rgba(${r},${gg},${b},${0.9 * glow})`);
+      g.addColorStop(1, `rgba(${r},${gg},${b},${HORIZON_GLOW_ALPHA * look.glow})`);
       ctx.fillStyle = g;
       ctx.fillRect(0, h * 0.55, w, h * 0.45);
     }
 
-    // Stars come out with altitude and twinkle.
-    const starVis = clamp01((a - 0.12) / 0.5);
-    if (starVis > 0) {
-      ctx.fillStyle = '#fff6dc';
-      for (const s of this.stars) {
-        const tw = this.reduced ? 0.8 : 0.55 + 0.45 * Math.sin(this.time * s.speed + s.phase);
-        ctx.globalAlpha = starVis * tw * (1 - s.y / h) ** 0.5;
-        ctx.fillRect(s.x, s.y, 1, 1);
-      }
-    }
-
-    // Clouds thin out the higher the bird climbs.
-    const span = h + 40;
-    const cloudFade = 1 - 0.65 * a;
-    // The centered content column, in scene pixels (the whole width on a phone).
-    const colW = Math.min(w, CONTENT_COLUMN_PX / PIXEL);
-    const colStart = (w - colW) / 2;
-    CLOUD_LAYERS.forEach((layer, i) => {
-      const alpha = layer.alpha * cloudFade;
-      const behind = Math.min(alpha, CLOUD_ALPHA_BEHIND_CONTENT);
-      const scroll = this.cam * SCROLL_PER_M * layer.parallax;
-      for (const c of this.clouds[i]!) {
-        // Eases to the cap as the cloud drifts over the column, instead of popping.
-        const cw = c.sprite.width;
-        const overlap = Math.min(c.x + cw, colStart + colW) - Math.max(c.x, colStart);
-        ctx.globalAlpha = alpha + (behind - alpha) * clamp01(overlap / cw);
-        const y = mod(c.y + scroll, span) - 20;
-        ctx.drawImage(c.sprite, Math.round(c.x), Math.round(y));
-      }
-    });
+    this.drawAurora(look.aurora);
+    this.drawStars(look.stars);
+    this.drawShootingStar();
+    this.drawClouds(look.clouds);
 
     for (const m of this.motes) {
       ctx.globalAlpha = 0.45 * Math.sin((m.life / m.maxLife) * Math.PI);
@@ -350,8 +423,9 @@ export class SkyEngine {
       ctx.fillRect(Math.round(m.x), Math.round(m.y), m.size, m.size);
     }
 
+    this.drawOthers();
     const { x, y } = this.birdPos();
-    const climbing = this.flap > 0 || this.target - this.bird > 8;
+    const climbing = this.flap > 0 || this.bird.target - this.bird.shown > 8;
     const cycle = [PLAYER_FRAME.up, PLAYER_FRAME.level, PLAYER_FRAME.down, PLAYER_FRAME.level];
     const index =
       climbing && !this.reduced ? cycle[mod(Math.floor(this.time * 14), 4)]! : PLAYER_FRAME.level;
@@ -365,5 +439,83 @@ export class SkyEngine {
       ctx.fillRect(Math.round(e.x), Math.round(e.y), e.size, e.size);
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** Two faint pixel bands, gold and teal, near the top of the throne sky. */
+  private drawAurora(strength: number): void {
+    if (strength < 0.01) return;
+    const { ctx, w, h } = this;
+    AURORA_COLORS.forEach((color, band) => {
+      ctx.fillStyle = color;
+      const base = h * (0.07 + 0.06 * band);
+      for (let x = 0; x < w; x += 2) {
+        const dy = Math.round(3 * Math.sin(x * 0.045 + this.time * 0.35 + band * 2));
+        const pulse = 0.55 + 0.45 * Math.sin(x * 0.09 - this.time * 0.5 + band);
+        ctx.globalAlpha = AURORA_ALPHA * strength * pulse;
+        ctx.fillRect(x, Math.round(base) + dy, 2, 2);
+      }
+    });
+  }
+
+  /** Star i shows once the density passes i / STAR_COUNT, fading in over one star's step. */
+  private drawStars(density: number): void {
+    if (density <= 0) return;
+    const { ctx, h } = this;
+    ctx.fillStyle = '#fff6dc';
+    this.stars.forEach((s, i) => {
+      const vis = clamp01(density * STAR_COUNT - i);
+      if (vis <= 0) return;
+      const tw = this.reduced ? 0.8 : 0.55 + 0.45 * Math.sin(this.time * s.speed + s.phase);
+      ctx.globalAlpha = vis * tw * (1 - s.y / h) ** 0.5;
+      ctx.fillRect(s.x, s.y, 1, 1);
+    });
+  }
+
+  private drawShootingStar(): void {
+    const s = this.shooting;
+    if (!s) return;
+    const { ctx } = this;
+    ctx.fillStyle = '#fff6dc';
+    const fade = clamp01(s.life / 0.7);
+    for (let i = 0; i < 6; i++) {
+      ctx.globalAlpha = fade * (1 - i / 6);
+      ctx.fillRect(Math.round(s.x + i * 2.5), Math.round(s.y - i), 1, 1);
+    }
+  }
+
+  private drawClouds(density: number): void {
+    if (density < 0.01) return;
+    const { ctx, w, h } = this;
+    const span = h + 40;
+    // The centered content column, in scene pixels (the whole width on a phone).
+    const colW = Math.min(w, CONTENT_COLUMN_PX / PIXEL);
+    const colStart = (w - colW) / 2;
+    CLOUD_LAYERS.forEach((layer, i) => {
+      const alpha = layer.alpha * density;
+      const behind = Math.min(alpha, CLOUD_ALPHA_BEHIND_CONTENT);
+      const scroll = this.cam * SCROLL_PER_M * layer.parallax;
+      for (const c of this.clouds[i]!) {
+        // Eases to the cap as the cloud drifts over the column, instead of popping.
+        const cw = c.sprite.width;
+        const overlap = Math.min(c.x + cw, colStart + colW) - Math.max(c.x, colStart);
+        ctx.globalAlpha = alpha + (behind - alpha) * clamp01(overlap / cw);
+        const y = mod(c.y + scroll, span) - 20;
+        ctx.drawImage(c.sprite, Math.round(c.x), Math.round(y));
+      }
+    });
+  }
+
+  /** Other players' birds at their own altitudes, each with a colour mark below it. */
+  private drawOthers(): void {
+    const { ctx, w, h } = this;
+    this.others.forEach((o, i) => {
+      const { width, height } = this.atlas.size(o.sprite);
+      const x = Math.round(w * OTHER_X[i]!);
+      const y = Math.round(birdY(o.rise.shown, h, height));
+      ctx.globalAlpha = 1;
+      ctx.drawImage(this.atlas.frame(o.sprite, 0), x - width / 2, y - height / 2);
+      ctx.fillStyle = o.color;
+      ctx.fillRect(x - 2, Math.round(y + height / 2) + 1, 5, 1);
+    });
   }
 }

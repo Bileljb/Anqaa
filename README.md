@@ -149,7 +149,7 @@ The content pages are static HTML with unique titles and descriptions, canonical
 
 ### End-to-end tests
 
-`pnpm test:e2e` runs Playwright (`e2e/`) at 360×800: home RTL and no-JS content, a full run to the result screen, share and copy text, the IME Enter guard, and unknown-answer retry. It starts an in-memory API (`pnpm --filter @anqa/api e2e-server`, V0 seed prompts, no DB) on :4100 and a production web build on :3100. Locally, `PW_CHANNEL=msedge pnpm test:e2e` uses the installed Edge; otherwise run `pnpm exec playwright install chromium` once. CI runs it as a separate job.
+`pnpm test:e2e` runs Playwright (`e2e/`) at 360×800: home RTL and no-JS content, a full run to the result screen, share and copy text, the IME Enter guard, and unknown-answer retry. It starts an in-memory API (`pnpm --filter @anqa/api e2e-server`, V0 seed prompts, no DB) on :4100 and a production web build on :3100. Locally, `PW_CHANNEL=msedge pnpm test:e2e` uses the installed Edge; otherwise run `pnpm exec playwright install chromium` once. CI runs it as a separate job. The web build goes to `apps/web/.next-e2e` (`NEXT_DIST_DIR`), so it never touches a running dev server. It also checks each sky zone (§9.1) at 360 and 1600 px on `/sky-preview?m=<metres>` (`&rm=1` reduced motion, `&moment=legend|gem|zone-crossing`), a page that exists only when the web server runs with `SKY_PREVIEW=1`; screenshots land in `test-results/`.
 
 ### Load tests
 

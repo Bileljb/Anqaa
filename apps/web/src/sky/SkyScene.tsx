@@ -2,52 +2,71 @@
 
 import { useEffect, useRef } from 'react';
 import { gridAtlas } from './atlas';
-import { SkyEngine, type BurstTier } from './engine';
+import { SkyEngine, type OtherBird, type SceneMoment } from './engine';
 
-interface Props {
-  /** Bird altitude in metres. */
-  altitude: number;
-  /** A new object fires a pixel burst for that tier (gem or Anqa). */
-  burst: { n: number; tier: BurstTier } | null;
+/** Imperative handle for special moments, so solo and party screens share them (§9.1). */
+export interface SkyHandle {
+  play(moment: SceneMoment): void;
 }
 
-const REDUCED = '(prefers-reduced-motion: reduce)';
+export interface SkySceneProps {
+  /** The local player's altitude in metres; the background and zone follow it alone. */
+  altitude: number;
+  /** Up to four other players (party rooms), each with a colour and a bird sprite. */
+  othersAltitudes?: readonly OtherBird[];
+  reducedMotion: boolean;
+  /** Receives the handle once the scene is ready, and null when it unmounts. */
+  onReady?: (scene: SkyHandle | null) => void;
+}
 
 /**
- * Canvas sky behind the play UI, loaded lazily (next/dynamic) so it stays out of the initial
- * bundle. The grain/scanline/vignette layer sits over the canvas but under the page content.
+ * Canvas sky behind the play UI (§9.1), loaded lazily (next/dynamic) so it stays out of the
+ * initial bundle. Standalone: it knows nothing about runs, only the props above. The
+ * grain/scanline/vignette layer sits over the canvas but under the page content.
  */
-export default function SkyScene({ altitude, burst }: Props) {
+export default function SkyScene({
+  altitude,
+  othersAltitudes,
+  reducedMotion,
+  onReady,
+}: SkySceneProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<SkyEngine | null>(null);
-  const altitudeRef = useRef(altitude);
+  // The first frame starts at these, without easing.
+  const initial = useRef({ altitude, reducedMotion, onReady });
 
   useEffect(() => {
-    const media = window.matchMedia(REDUCED);
-    const engine = new SkyEngine(canvasRef.current!, gridAtlas(), media.matches);
-    engine.setAltitude(altitudeRef.current, true);
+    const { altitude, reducedMotion, onReady } = initial.current;
+    const engine = new SkyEngine(canvasRef.current!, gridAtlas(), reducedMotion);
+    engine.setAltitude(altitude, true);
     engine.start();
     engineRef.current = engine;
     const onResize = () => engine.resize();
-    const onMotion = () => engine.setReducedMotion(media.matches);
     window.addEventListener('resize', onResize);
-    media.addEventListener('change', onMotion);
+    onReady?.({ play: (moment) => engine.play(moment) });
     return () => {
       window.removeEventListener('resize', onResize);
-      media.removeEventListener('change', onMotion);
+      onReady?.(null);
       engine.destroy();
       engineRef.current = null;
     };
   }, []);
 
   useEffect(() => {
-    altitudeRef.current = altitude;
     engineRef.current?.setAltitude(altitude);
   }, [altitude]);
 
   useEffect(() => {
-    if (burst) engineRef.current?.burst(burst.tier);
-  }, [burst]);
+    engineRef.current?.setOthers(othersAltitudes ?? []);
+  }, [othersAltitudes]);
+
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (engine && reducedMotion !== initial.current.reducedMotion) {
+      initial.current.reducedMotion = reducedMotion;
+      engine.setReducedMotion(reducedMotion);
+    }
+  }, [reducedMotion]);
 
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">

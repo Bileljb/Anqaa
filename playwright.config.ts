@@ -36,6 +36,8 @@ export default defineConfig({
       env: {
         API_URL: `http://localhost:${API_PORT}`,
         NEXT_DIST_DIR: '.next-e2e',
+        // /sky-preview for the zone visual checks (never set in production).
+        SKY_PREVIEW: '1',
         PUBLIC_BASE_URL: `http://localhost:${WEB_PORT}`,
         TURNSTILE_SITE_KEY: '',
         UMAMI_WEBSITE_ID: '',
