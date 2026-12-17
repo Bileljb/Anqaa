@@ -49,7 +49,7 @@ test('home page is Arabic, right-to-left and server-rendered', async ({ page, br
   await noJs.close();
 });
 
-test('a full run reaches the result screen with curve, stats and share text', async ({
+test('a full run reaches the result screen with stats and share text', async ({
   page,
   context,
 }) => {
@@ -58,7 +58,8 @@ test('a full run reaches the result screen with curve, stats and share text', as
   await answerAll(page);
 
   await expect(page.getByRole('heading', { name: 'نتيجتك اليوم' })).toBeVisible();
-  await expect(page.getByRole('img', { name: /توزيع نتائج/ })).toBeVisible();
+  // The first finisher sees the message, not a curve (it waits for CURVE_MIN_SAMPLE players).
+  await expect(page.getByRole('img', { name: /توزيع نتائج/ })).toHaveCount(0);
   await expect(page.getByText('أنت أول من أنهى تحدي اليوم!')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'إحصاءاتك' })).toBeVisible();
   await expect(page.getByRole('timer')).toHaveText(/^\d\d:\d\d:\d\d$/);

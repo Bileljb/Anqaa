@@ -1,5 +1,13 @@
 import { MAX_SCORE } from './tiers.config';
 
+/** Players who must have finished today before the result screen draws the score curve. */
+export const CURVE_MIN_SAMPLE = 30;
+
+/** Below CURVE_MIN_SAMPLE a curve is a few spikes that mostly show the player's own run. */
+export function showsCurve(sample: number): boolean {
+  return sample >= CURVE_MIN_SAMPLE;
+}
+
 export interface CurvePaths {
   /** Open path along the top of the curve. */
   line: string;

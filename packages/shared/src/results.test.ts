@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { curvePaths, scoreX, smoothHistogram } from './results';
+import { CURVE_MIN_SAMPLE, curvePaths, scoreX, showsCurve, smoothHistogram } from './results';
 import { MAX_SCORE } from './tiers.config';
 
 describe('smoothHistogram', () => {
@@ -43,5 +43,16 @@ describe('scoreX', () => {
     expect(scoreX(MAX_SCORE / 2, 300)).toBe(150);
     expect(scoreX(-5, 300)).toBe(0);
     expect(scoreX(MAX_SCORE + 50, 300)).toBe(300);
+  });
+});
+
+describe('showsCurve', () => {
+  it('waits for CURVE_MIN_SAMPLE finishers', () => {
+    expect(CURVE_MIN_SAMPLE).toBe(30);
+    expect(showsCurve(0)).toBe(false);
+    expect(showsCurve(1)).toBe(false);
+    expect(showsCurve(29)).toBe(false);
+    expect(showsCurve(30)).toBe(true);
+    expect(showsCurve(500)).toBe(true);
   });
 });
