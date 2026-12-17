@@ -16,6 +16,22 @@
   --animate-blaze: blaze 850ms ease-out both;
   --animate-flash: flash 650ms ease-out both;
   --animate-shake: shake 360ms ease-in-out both;
+  --animate-zone-banner: zone-banner 1500ms ease-out both;
+}
+
+@keyframes zone-banner {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  15%,
+  75% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 @keyframes flash {

@@ -1,6 +1,12 @@
 'use client';
 
-import { METERS_PER_POINT, PROMPTS_PER_DAY, pointsFor, type FinishResponse } from '@anqa/shared';
+import {
+  METERS_PER_POINT,
+  PROMPTS_PER_DAY,
+  pointsFor,
+  zoneCrossed,
+  type FinishResponse,
+} from '@anqa/shared';
 import {
   useCallback,
   useEffect,
@@ -240,6 +246,17 @@ export function Game() {
   const altitude = score * METERS_PER_POINT;
   const inRun = phase.kind === 'prompt' || phase.kind === 'reveal';
   const ruler = inRun || phase.kind === 'results';
+
+  // An answer that lifts the bird into a higher zone: one banner, for the highest zone (§9.1).
+  const revealing = phase.kind === 'reveal';
+  const shownAltitude = useRef<number | null>(null);
+  useEffect(() => {
+    const before = shownAltitude.current;
+    shownAltitude.current = altitude;
+    if (before === null || !revealing) return;
+    const zone = zoneCrossed(before, altitude);
+    if (zone) scene.current?.play('zone-crossing', zone);
+  }, [altitude, revealing]);
 
   return (
     <>

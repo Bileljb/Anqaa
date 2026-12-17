@@ -44,6 +44,7 @@ export const ar = {
     correction:
       'هل تقصد «{display}»؟ اضغط إرسال للتأكيد أو عدّل جوابك. إن انتهى الوقت دون تعديل اعتمدناه.',
     autoConfirmed: 'انتهى الوقت، فاعتمدنا الاقتراح.',
+    zoneEntered: 'دخلت {zone}',
     gain: '+{points} · ارتفعت {meters}م',
     timeoutGain: 'لم ترتفع هذه المرة',
     error: 'حدث خطأ في الاتصال. حاول مرة أخرى.',

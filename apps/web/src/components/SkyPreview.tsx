@@ -1,17 +1,14 @@
 'use client';
 
-import { TIER_IDS } from '@anqa/shared';
+import { TIER_IDS, zoneAt } from '@anqa/shared';
 import dynamic from 'next/dynamic';
 import { useCallback } from 'react';
 import { ar, fmt } from '@/i18n/ar';
-import type { SceneMoment } from '@/sky/engine';
 import type { SkyHandle } from '@/sky/SkyScene';
 import { AltitudeRuler } from './Hud';
 import { outcomeText } from './tier-style';
 
 const SkyScene = dynamic(() => import('@/sky/SkyScene'), { ssr: false });
-
-const MOMENTS: readonly string[] = ['legend', 'gem', 'zone-crossing'] satisfies SceneMoment[];
 
 /** Test page body: the sky at a fixed altitude with the text styles used over it. */
 export function SkyPreview({
@@ -25,9 +22,11 @@ export function SkyPreview({
 }) {
   const onReady = useCallback(
     (scene: SkyHandle | null) => {
-      if (scene && moment && MOMENTS.includes(moment)) scene.play(moment as SceneMoment);
+      if (!scene) return;
+      if (moment === 'legend' || moment === 'gem') scene.play(moment);
+      if (moment === 'zone-crossing') scene.play(moment, zoneAt(altitude).id);
     },
-    [moment],
+    [altitude, moment],
   );
 
   return (

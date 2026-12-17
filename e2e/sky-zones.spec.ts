@@ -45,3 +45,21 @@ for (const width of [360, 1600]) {
     });
   }
 }
+
+test.describe('zone-crossing banner (§9.1)', () => {
+  test('shows the zone name briefly without blocking input', async ({ page }) => {
+    await page.goto('/sky-preview?m=4500&moment=zone-crossing');
+    const banner = page.getByRole('status');
+    await expect(banner).toHaveText('دخلت النجوم');
+    // Clicks go through it.
+    expect(await banner.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
+    await expect(banner).toHaveText('', { timeout: 3000 });
+  });
+
+  test('is skipped with reduced motion', async ({ page }) => {
+    await page.goto('/sky-preview?m=4500&moment=zone-crossing&rm=1');
+    await expect(page.getByTestId('sky-preview')).toBeVisible();
+    await page.waitForTimeout(800);
+    await expect(page.getByRole('status')).toHaveText('');
+  });
+});
