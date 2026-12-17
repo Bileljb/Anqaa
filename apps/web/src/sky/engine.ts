@@ -8,11 +8,13 @@ import {
   CLOUD_SHADE,
   HORIZON_GLOW,
   HORIZON_GLOW_ALPHA,
+  OUTCOME_COLOR,
+  SHIMMER_ALPHA,
   ZONE_SKY,
   hexToRgb,
 } from '@anqa/content/theme';
 import { makeCanvas, type SpriteAtlas } from './atlas';
-import { birdY, clamp01, riseAltitude } from './motion';
+import { birdY, clamp01, easeOutCubic, riseAltitude } from './motion';
 
 /** CSS pixels per scene pixel: the scene renders small and is scaled up pixelated. */
 export const PIXEL = 3;
@@ -68,6 +70,13 @@ const BURSTS = {
     speed: [12, 40],
   },
 } as const;
+
+/** Length of the Anqa sequence and of the gem twinkle, in seconds (§9.1). */
+const MOMENT_S = { legend: 1.2, gem: 0.6 } as const;
+/** How long the reduced-motion "brighter sky" stays after a reveal. */
+const STILL_MS = 3000;
+/** Half-width of the Anqa shimmer column, in scene pixels. */
+const SHIMMER_HALF = 5;
 
 /** Special moments the scene can play; solo and party screens trigger the same ones. */
 export type SceneMoment = 'legend' | 'gem' | 'zone-crossing';
@@ -181,6 +190,11 @@ export class SkyEngine {
   private motes: Particle[] = [];
   private embers: Particle[] = [];
   private shooting: { x: number; y: number; life: number } | null = null;
+  /** The reveal moment playing, and how far in (seconds). */
+  private moment: { kind: 'legend' | 'gem'; t: number } | null = null;
+  /** Reduced motion: a static brighter sky after a reveal instead of the animation. */
+  private still: 'legend' | 'gem' | null = null;
+  private stillTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -248,9 +262,26 @@ export class SkyEngine {
     } else this.start();
   }
 
-  /** Plays a special moment. Particles are skipped with reduced motion. */
+  /**
+   * Plays a special moment. Anqa: clouds part from the centre, stars brighten and a gold
+   * shimmer column rises behind the bird (1.2 s); gem: a brief star twinkle. With reduced
+   * motion both become a static brighter sky for a few seconds. Zone crossings are shown by
+   * the component's banner.
+   */
   play(moment: SceneMoment): void {
-    if (moment === 'legend' || moment === 'gem') this.burst(moment);
+    if (moment !== 'legend' && moment !== 'gem') return;
+    if (this.reduced) {
+      this.still = moment;
+      clearTimeout(this.stillTimer);
+      this.stillTimer = setTimeout(() => {
+        this.still = null;
+        this.draw();
+      }, STILL_MS);
+      this.draw();
+      return;
+    }
+    this.moment = { kind: moment, t: 0 };
+    this.burst(moment);
   }
 
   start(): void {
@@ -267,6 +298,7 @@ export class SkyEngine {
 
   destroy(): void {
     this.stop();
+    clearTimeout(this.stillTimer);
     document.removeEventListener('visibilitychange', this.onVisibility);
   }
 
@@ -368,6 +400,10 @@ export class SkyEngine {
       e.life -= dt;
     }
     this.embers = this.embers.filter((e) => e.life > 0);
+    if (this.moment) {
+      this.moment.t += dt;
+      if (this.moment.t >= MOMENT_S[this.moment.kind]) this.moment = null;
+    }
 
     // A rare shooting star in the star zones (about one every 14 s at full strength).
     const { shooting } = lookAt(this.cam);
@@ -412,10 +448,17 @@ export class SkyEngine {
       ctx.fillRect(0, h * 0.55, w, h * 0.45);
     }
 
+    // 0 → 1 → 0 over the moment; a fixed level for the reduced-motion still.
+    const m = this.moment;
+    const swell = m ? Math.sin(Math.PI * clamp01(m.t / MOMENT_S[m.kind])) : 0;
+    const legend = m?.kind === 'legend' ? swell : this.still === 'legend' ? 0.8 : 0;
+    const gem = m?.kind === 'gem' ? swell : this.still === 'gem' ? 0.5 : 0;
+
     this.drawAurora(look.aurora);
-    this.drawStars(look.stars);
+    this.drawStars(look.stars, Math.max(legend, gem * 0.6), gem > 0 && !this.reduced);
     this.drawShootingStar();
-    this.drawClouds(look.clouds);
+    this.drawClouds(look.clouds, m?.kind === 'legend' ? swell : 0);
+    if (legend > 0) this.drawShimmer(legend, m ? easeOutCubic(m.t / (MOMENT_S.legend * 0.7)) : 1);
 
     for (const m of this.motes) {
       ctx.globalAlpha = 0.45 * Math.sin((m.life / m.maxLife) * Math.PI);
@@ -457,15 +500,19 @@ export class SkyEngine {
     });
   }
 
-  /** Star i shows once the density passes i / STAR_COUNT, fading in over one star's step. */
-  private drawStars(density: number): void {
-    if (density <= 0) return;
+  /**
+   * Star i shows once the density passes i / STAR_COUNT, fading in over one star's step.
+   * `boost` brightens every star (reveal moments); `flicker` makes them twinkle fast (gem).
+   */
+  private drawStars(density: number, boost = 0, flicker = false): void {
+    if (density <= 0 && boost <= 0) return;
     const { ctx, h } = this;
     ctx.fillStyle = '#fff6dc';
     this.stars.forEach((s, i) => {
-      const vis = clamp01(density * STAR_COUNT - i);
+      const vis = Math.max(clamp01(density * STAR_COUNT - i), boost);
       if (vis <= 0) return;
-      const tw = this.reduced ? 0.8 : 0.55 + 0.45 * Math.sin(this.time * s.speed + s.phase);
+      const speed = flicker ? s.speed * 8 : s.speed;
+      const tw = this.reduced ? 0.8 : 0.55 + 0.45 * Math.sin(this.time * speed + s.phase);
       ctx.globalAlpha = vis * tw * (1 - s.y / h) ** 0.5;
       ctx.fillRect(s.x, s.y, 1, 1);
     });
@@ -483,7 +530,8 @@ export class SkyEngine {
     }
   }
 
-  private drawClouds(density: number): void {
+  /** `part` (0–1) slides the clouds apart from the centre for the Anqa sequence. */
+  private drawClouds(density: number, part = 0): void {
     if (density < 0.01) return;
     const { ctx, w, h } = this;
     const span = h + 40;
@@ -500,9 +548,34 @@ export class SkyEngine {
         const overlap = Math.min(c.x + cw, colStart + colW) - Math.max(c.x, colStart);
         ctx.globalAlpha = alpha + (behind - alpha) * clamp01(overlap / cw);
         const y = mod(c.y + scroll, span) - 20;
-        ctx.drawImage(c.sprite, Math.round(c.x), Math.round(y));
+        const away = Math.sign(c.x + cw / 2 - w / 2) || 1;
+        ctx.drawImage(c.sprite, Math.round(c.x + away * part * w * 0.35), Math.round(y));
       }
     });
+  }
+
+  /**
+   * The Anqa's gold shimmer column behind the centre of the screen, risen to `rise` (0–1) of
+   * the height. Fill and sparkles together stay within SHIMMER_ALPHA, which the contrast
+   * tests check text against.
+   */
+  private drawShimmer(strength: number, rise: number): void {
+    const { ctx, w, h } = this;
+    const cx = Math.round(w / 2);
+    const top = Math.round(h * (1 - clamp01(rise)));
+    ctx.fillStyle = OUTCOME_COLOR.legend;
+    ctx.globalAlpha = SHIMMER_ALPHA * 0.5 * strength;
+    ctx.fillRect(cx - SHIMMER_HALF, top, SHIMMER_HALF * 2, h - top);
+    if (this.reduced) return;
+    // Sparkles flicker about 12 times a second, in a fixed pixel pattern per tick.
+    const tick = Math.floor(this.time * 12);
+    ctx.globalAlpha = SHIMMER_ALPHA * 0.5 * strength;
+    for (let y = top; y < h; y++) {
+      for (let x = cx - SHIMMER_HALF; x < cx + SHIMMER_HALF; x++) {
+        const hash = Math.abs((x * 73856093) ^ (y * 19349663) ^ (tick * 83492791)) % 100;
+        if (hash < 14) ctx.fillRect(x, y, 1, 1);
+      }
+    }
   }
 
   /** Other players' birds at their own altitudes, each with a colour mark below it. */

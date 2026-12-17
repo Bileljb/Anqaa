@@ -63,3 +63,65 @@ test.describe('zone-crossing banner (§9.1)', () => {
     await expect(page.getByRole('status')).toHaveText('');
   });
 });
+
+test.describe('reveal moments (§9.1)', () => {
+  /** Mean (red − blue) of the canvas in a column of scene pixels around x, and beside it. */
+  async function warmth(page: import('@playwright/test').Page) {
+    return page.locator('canvas.sky-canvas').evaluate((c: HTMLCanvasElement) => {
+      const ctx = c.getContext('2d')!;
+      const mean = (x: number) => {
+        const d = ctx.getImageData(
+          x - 3,
+          Math.floor(c.height * 0.5),
+          6,
+          Math.floor(c.height * 0.4),
+        ).data;
+        let s = 0;
+        for (let i = 0; i < d.length; i += 4) s += d[i]! - d[i + 2]!;
+        return s / (d.length / 4);
+      };
+      return { centre: mean(Math.floor(c.width / 2)), side: mean(Math.floor(c.width * 0.15)) };
+    });
+  }
+
+  test('the Anqa sequence raises a gold column, then clears', async ({ page }, info) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto('/sky-preview?m=4500&moment=legend');
+    await expect(page.getByTestId('sky-preview')).toBeVisible();
+    await page.waitForTimeout(650);
+    await page.screenshot({ path: info.outputPath('legend-peak-360.png') });
+    const peak = await warmth(page);
+    expect(peak.centre).toBeGreaterThan(peak.side + 4);
+    await page.waitForTimeout(1200);
+    const after = await warmth(page);
+    expect(Math.abs(after.centre - after.side)).toBeLessThan(4);
+  });
+
+  test('gem twinkle', async ({ page }, info) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto('/sky-preview?m=2500&moment=gem');
+    await expect(page.getByTestId('sky-preview')).toBeVisible();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: info.outputPath('gem-peak-360.png') });
+  });
+
+  test('reduced motion shows a static brighter sky for the Anqa', async ({ page }, info) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const bright = () =>
+      page.locator('canvas.sky-canvas').evaluate((c: HTMLCanvasElement) => {
+        const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i]! + d[i + 1]! + d[i + 2]! > 450) n++;
+        return n;
+      });
+    await page.goto('/sky-preview?m=750&rm=1');
+    await expect(page.getByTestId('sky-preview')).toBeVisible();
+    await page.waitForTimeout(300);
+    const plain = await bright();
+    await page.goto('/sky-preview?m=750&rm=1&moment=legend');
+    await expect(page.getByTestId('sky-preview')).toBeVisible();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: info.outputPath('legend-still-360.png') });
+    expect(await bright()).toBeGreaterThan(plain + 30);
+  });
+});

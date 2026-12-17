@@ -31,7 +31,8 @@ const alpha = (hex: string, a: number) =>
 /**
  * Interstitial after each answer (§9): the tier's bird, its name large in the display face and
  * glowing in the tier color, the points and how far the bird climbed, and a flavor line. The
- * Anqa tier adds a full-screen flash and a small shake (the scene adds the ember burst).
+ * Anqa tier adds a small shake; the sky plays its sequence behind the text (§9.1), so nothing
+ * covers the answer.
  */
 export function TierReveal({ result, isLast, onNext }: Props) {
   const nextRef = useRef<HTMLButtonElement>(null);
@@ -53,16 +54,6 @@ export function TierReveal({ result, isLast, onNext }: Props) {
 
   return (
     <>
-      {/* Outside the shaking element: a transformed ancestor would clip a fixed overlay. */}
-      {legend && (
-        <div
-          aria-hidden
-          className="pointer-events-none fixed inset-0 z-20 hidden motion-safe:block motion-safe:animate-flash"
-          style={{
-            background: `radial-gradient(circle at 50% 40%, ${alpha('#fff1a8', 0.9)}, ${alpha(color, 0.45)} 40%, transparent 75%)`,
-          }}
-        />
-      )}
       <div
         className={`flex flex-1 flex-col items-center justify-center gap-5 text-center ${legend ? 'motion-safe:animate-shake' : ''}`}
         aria-live="polite"
