@@ -6,7 +6,15 @@ import { useEffect, useRef } from 'react';
 import { fmt, plural, ar } from '@/i18n/ar';
 import { Sprite } from './Sprite';
 
-export type RevealResult = { tier: TierId; display: string; points: number } | 'timeout';
+export type RevealResult =
+  | {
+      tier: TierId;
+      display: string;
+      points: number;
+      /** The timer took an unedited «هل تقصد…؟» suggestion (§8.2). */
+      autoConfirmed?: boolean;
+    }
+  | 'timeout';
 
 interface Props {
   result: RevealResult;
@@ -68,6 +76,9 @@ export function TierReveal({ result, isLast, onNext }: Props) {
           <p className="text-2xl font-bold" dir="auto">
             {result.display}
           </p>
+        )}
+        {result !== 'timeout' && result.autoConfirmed && (
+          <p className="-mt-3 text-sm text-ink-soft">{ar.play.autoConfirmed}</p>
         )}
         <div className="flex flex-col items-center gap-2">
           <p

@@ -41,7 +41,9 @@ export const ar = {
     secondsLeft: 'بقي {seconds} ثانية',
     timeout: 'انتهى الوقت',
     timeoutFlavor: 'فاتك هذا السؤال، لا بأس.',
-    correction: 'هل تقصد «{display}»؟ اضغط إرسال للتأكيد أو عدّل جوابك.',
+    correction:
+      'هل تقصد «{display}»؟ اضغط إرسال للتأكيد أو عدّل جوابك. إن انتهى الوقت دون تعديل اعتمدناه.',
+    autoConfirmed: 'انتهى الوقت، فاعتمدنا الاقتراح.',
     gain: '+{points} · ارتفعت {meters}م',
     timeoutGain: 'لم ترتفع هذه المرة',
     error: 'حدث خطأ في الاتصال. حاول مرة أخرى.',

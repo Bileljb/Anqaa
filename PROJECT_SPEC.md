@@ -320,7 +320,7 @@ Latin-script answers (brands like Samsung/سامسونج) are accepted: merge cr
 ### 8.2 Canonicalization pipeline (per submitted answer, per prompt)
 1. `matchKey` exact match against `CanonicalAnswer(promptId, matchKey)` → done.
 2. Alias lookup (prompt-specific, then global) → canonical.
-3. **Fuzzy**: follow the strict fuzzy rules in §8.3.1 (the single source of truth for distances, length limits and ambiguity). When they yield a candidate and `confirmCorrection` is not set → return `{accepted:false, correction}`; the client shows "هل تقصد X؟ اضغط Enter للتأكيد أو عدّل". The timer keeps running.
+3. **Fuzzy**: follow the strict fuzzy rules in §8.3.1 (the single source of truth for distances, length limits and ambiguity). When they yield a candidate and `confirmCorrection` is not set → return `{accepted:false, correction}`; the client shows "هل تقصد X؟ اضغط Enter للتأكيد أو عدّل". The timer keeps running. If it runs out while the suggestion is showing and the player has not edited the input, the client confirms it within the grace period and the reveal says so («انتهى الوقت، فاعتمدنا الاقتراح»); an edited input times out as usual. (Owner decision, 2026-12-17.)
 4. **Semantic** (V2): embedding cosine ≥ τ (start 0.88, tune) against existing canonicals of the same prompt → propose alias for admin review; auto-merge only above a high threshold (0.95).
 5. Otherwise resolve validity (§8.3.1). Only a `VALID` verdict creates a `CanonicalAnswer`; anything else is rejected and logged in `RejectedAnswer`.
 6. If `letterRule` exists, require the first letter of the key to match (after folding).
@@ -357,7 +357,7 @@ Never block the player's request on a slow LLM call: use a timeout and fall back
 
 **Strict fuzzy rules:**
 - No auto-correct when the normalized length is ≤ 3. Length 4–6 allows distance 1; length ≥ 7 allows distance 2.
-- A fuzzy match always shows a "Did you mean X?" confirm step. Never silently substitute.
+- A fuzzy match always shows a "Did you mean X?" confirm step. Never silently substitute: the only unconfirmed acceptance is the time-up rule in §8.2 step 3 (shown suggestion, unedited input, announced on the reveal).
 - Never fuzzy-match across prompts, and never to an answer that already has more than 1% share unless the player confirms.
 - Reject an answer that fuzzy-matches more than one canonical entry (ambiguous).
 - These rules are a deliberate guard against Krillion's autocorrect exploit, where made-up words get "corrected" into real answers.

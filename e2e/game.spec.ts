@@ -111,3 +111,33 @@ test('an unknown answer is rejected and the player can retry', async ({ page }) 
   await expect(page.getByText(/غير معروف/)).toBeVisible();
   await expect(page.getByRole('textbox')).toBeEnabled();
 });
+
+test.describe('a «هل تقصد…؟» suggestion when time runs out (§8.2)', () => {
+  async function suggest(page: Page) {
+    await page.goto('/play');
+    await expect(page.locator('h1')).toContainText('مدينة');
+    await page.waitForTimeout(500);
+    // One edit from the alias "cairo" of القاهرة.
+    await page.getByRole('textbox').fill('cairp');
+    await page.getByRole('button', { name: 'أرسل' }).click();
+    await expect(page.getByText(/هل تقصد «القاهرة»/)).toBeVisible();
+  }
+
+  test('is taken as the answer when the input is untouched', async ({ page }) => {
+    await suggest(page);
+    await expect(page.getByText('انتهى الوقت، فاعتمدنا الاقتراح.')).toBeVisible({
+      timeout: 40_000,
+    });
+    await expect(page.getByText('القاهرة', { exact: true })).toBeVisible();
+    await expect(page.getByText('حمامة', { exact: true })).toBeVisible();
+  });
+
+  test('times out when the player edited the input', async ({ page }) => {
+    await suggest(page);
+    await page.getByRole('textbox').fill('cairpx');
+    await expect(page.getByText('انتهى الوقت', { exact: true })).toBeVisible({
+      timeout: 40_000,
+    });
+    await expect(page.getByText(/فاعتمدنا/)).toHaveCount(0);
+  });
+});

@@ -149,35 +149,62 @@ export function Game() {
     setSound(on);
   }, []);
 
-  const onExpire = useCallback(() => {
-    // An in-flight answer decides the outcome; otherwise the prompt is lost.
-    if (submitting) return;
-    setPhase((p) => (p.kind === 'prompt' ? { kind: 'reveal', n: p.n, result: 'timeout' } : p));
-  }, [submitting]);
+  function onExpire() {
+    // An in-flight answer decides the outcome.
+    if (phase.kind !== 'prompt' || submitting) return;
+    // A «هل تقصد…؟» the player left untouched is taken as their answer; the request lands in
+    // the server's grace period. An edited input means they wanted something else: timeout.
+    if (pending !== null && pending.input === input) {
+      void send(phase.n, phase.deadlineMs, input, true, true);
+      return;
+    }
+    setPhase({ kind: 'reveal', n: phase.n, result: 'timeout' });
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (phase.kind !== 'prompt' || submitting) return;
-    const { n, deadlineMs } = phase;
     const confirmCorrection = pending !== null && pending.input === input;
+    await send(phase.n, phase.deadlineMs, input, confirmCorrection, false);
+  }
+
+  /** `auto`: the confirm is sent by the timer, not the player (shown on the reveal). */
+  async function send(
+    n: number,
+    deadlineMs: number,
+    text: string,
+    confirmCorrection: boolean,
+    auto: boolean,
+  ): Promise<void> {
     setSubmitting(true);
     try {
-      const res = await api.answer(runId.current!, { n, input, confirmCorrection });
+      const res = await api.answer(runId.current!, { n, input: text, confirmCorrection });
       const expired = Date.now() >= deadlineMs;
       switch (res.status) {
         case 'accepted':
           setPhase({
             kind: 'reveal',
             n,
-            result: { tier: res.tier, display: res.display, points: res.points },
+            result: {
+              tier: res.tier,
+              display: res.display,
+              points: res.points,
+              autoConfirmed: auto,
+            },
           });
           break;
         case 'timeout':
           setPhase({ kind: 'reveal', n, result: 'timeout' });
           break;
         case 'correction':
+          // Submitted just before time ran out: nothing was edited, so take the suggestion.
+          if (expired && !confirmCorrection) {
+            setSubmitting(false);
+            await send(n, deadlineMs, text, true, true);
+            return;
+          }
           if (expired) setPhase({ kind: 'reveal', n, result: 'timeout' });
-          setPending({ input, display: res.correction.display });
+          setPending({ input: text, display: res.correction.display });
           setMessage(fmt(ar.play.correction, { display: res.correction.display }));
           break;
         case 'invalid':
