@@ -16,6 +16,7 @@ import {
   markSuggestions,
   listPrompts,
   recyclePrompts,
+  rekeyStoredKeys,
   retirePrompt,
   reviewAccept,
   reviewAlias,
@@ -55,6 +56,10 @@ const USAGE = `usage: admin <command>
                                    players' prompt ideas, oldest first
   suggestions mark <done|rejected> <id>...
 
+  rekey [--apply]                  list stored keys that today's normalization changes
+                                   (repeated ي/و); --apply rewrites them. Run before seeding
+                                   or importing after a normalization change.
+
   Live players see review changes within 60 s.`;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -74,6 +79,7 @@ async function run(db: Db, argv: string[]): Promise<void> {
       invalid: { type: 'boolean', default: false },
       display: { type: 'string' },
       prior: { type: 'string' },
+      apply: { type: 'boolean', default: false },
     },
   });
   const [group, command, ...args] = positionals;
@@ -219,6 +225,20 @@ async function run(db: Db, argv: string[]): Promise<void> {
     if (status !== 'done' && status !== 'rejected')
       throw new Error('status must be done or rejected');
     console.log(`marked ${await markSuggestions(db, ids, status)} suggestions ${status}`);
+    return;
+  }
+  if (group === 'rekey' && command === undefined) {
+    const apply = values.apply;
+    const plan = await rekeyStoredKeys(db, apply);
+    for (const a of plan.answers) console.log(`answer  ${a.from} -> ${a.to}`);
+    for (const a of plan.aliases) console.log(`alias   ${a.from} -> ${a.to}`);
+    for (const a of plan.dropAliases) console.log(`drop    alias ${a.key} (same answer)`);
+    for (const r of plan.rejected)
+      console.log(`review  ${r.from} -> ${r.to}${r.merge ? ` (merged, +${r.count})` : ''}`);
+    for (const c of plan.conflicts) console.log(`skip    ${c}`);
+    const n = plan.answers.length + plan.aliases.length + plan.dropAliases.length;
+    const changes = n + plan.rejected.length;
+    console.log(apply ? `rewrote ${changes} rows` : `${changes} rows to change; --apply to write`);
     return;
   }
   console.error(USAGE);

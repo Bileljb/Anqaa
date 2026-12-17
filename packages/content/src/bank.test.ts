@@ -85,3 +85,12 @@ it('has unique slugs and prompt texts', () => {
   expect(new Set(PROMPT_BANK.map((p) => p.slug)).size).toBe(PROMPT_BANK.length);
   expect(new Set(PROMPT_BANK.map((p) => p.textAr)).size).toBe(PROMPT_BANK.length);
 });
+
+it('knows Real Sociedad under the spellings players type', () => {
+  const club = PROMPT_BANK.find((p) => p.slug === 'football-club')!;
+  const keys = new Map(
+    club.answers.flatMap((a) => [a.display, ...(a.aliases ?? [])].map((s) => [key(s), a.display])),
+  );
+  for (const input of ['ريال سوسيداد', 'ريال سوسييداد', 'سوسيداد', 'Real Sociedad'])
+    expect(keys.get(key(input)), input).toBe('ريال سوسيداد');
+});

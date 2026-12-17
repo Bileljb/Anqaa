@@ -32,8 +32,9 @@ export function maxTypoDistance(key: string): number {
  * The one candidate within the allowed distance (exact matches excluded), or undefined.
  * Strict rules (§8.3.1): no correction for keys under 4 letters, and none when two or more
  * candidates are within reach (ambiguous), so a made-up word cannot be steered into an answer.
+ * Candidates sharing an `id` (an answer and its aliases) count as one.
  */
-export function findCorrection<T extends { key: string }>(
+export function findCorrection<T extends { key: string; id?: unknown }>(
   key: string,
   candidates: readonly T[],
 ): T | undefined {
@@ -43,7 +44,10 @@ export function findCorrection<T extends { key: string }>(
   for (const c of candidates) {
     if (c.key === key || maxTypoDistance(c.key) === 0) continue;
     if (levenshtein(key, c.key, limit) > limit) continue;
-    if (found) return undefined;
+    if (found) {
+      if (c.id === undefined || c.id !== found.id) return undefined;
+      continue;
+    }
     found = c;
   }
   return found;

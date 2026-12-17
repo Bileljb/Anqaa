@@ -3,6 +3,7 @@ import type { SeedPrompt } from '@anqa/content';
 import { ADMIN_ACCEPT_PRIOR, addDays, dayNumberFor, matchesLetterRule } from '@anqa/shared';
 import type { PromptStatus } from '../../generated/prisma/client';
 import { approvalProblems } from '../services/prompt-admin';
+import { planRekey, type RekeyPlan } from '../services/rekey';
 import { planSchedule, shortfall, type DayPlan } from '../services/schedule';
 import type { ImportPlan } from '../services/wikidata';
 import type { Db } from './client';
@@ -524,4 +525,45 @@ export async function markSuggestions(db: Db, ids: string[], status: string): Pr
     data: { status },
   });
   return count;
+}
+
+// --- Rekey (§8.1 normalization changes) ---
+
+/** Plans `planRekey` over every stored key; writes it in one transaction when `apply`. */
+export async function rekeyStoredKeys(db: Db, apply: boolean): Promise<RekeyPlan> {
+  const [answers, aliases, rejected] = await Promise.all([
+    db.canonicalAnswer.findMany({ select: { id: true, promptId: true, matchKey: true } }),
+    db.answerAlias.findMany({
+      select: { id: true, promptId: true, aliasKey: true, canonicalId: true },
+    }),
+    db.rejectedAnswer.findMany({
+      select: { promptId: true, key: true, verdict: true, count: true },
+    }),
+  ]);
+  const plan = planRekey({
+    answers: answers.map((a) => ({ id: a.id, promptId: a.promptId, key: a.matchKey })),
+    aliases: aliases.map((a) => ({ ...a, key: a.aliasKey })),
+    rejected,
+  });
+  if (!apply) return plan;
+  await db.$transaction(async (tx) => {
+    await tx.answerAlias.deleteMany({ where: { id: { in: plan.dropAliases.map((a) => a.id) } } });
+    for (const a of plan.answers)
+      await tx.canonicalAnswer.update({ where: { id: a.id }, data: { matchKey: a.to } });
+    for (const a of plan.aliases)
+      await tx.answerAlias.update({ where: { id: a.id }, data: { aliasKey: a.to } });
+    for (const r of plan.rejected) {
+      const from = { promptId_key: { promptId: r.promptId, key: r.from } };
+      if (!r.merge) {
+        await tx.rejectedAnswer.update({ where: from, data: { key: r.to } });
+        continue;
+      }
+      await tx.rejectedAnswer.update({
+        where: { promptId_key: { promptId: r.promptId, key: r.to } },
+        data: { count: { increment: r.count } },
+      });
+      await tx.rejectedAnswer.delete({ where: from });
+    }
+  }, TX_OPTIONS);
+  return plan;
 }

@@ -121,6 +121,33 @@ describe('answering', () => {
     expect(r).toMatchObject({ status: 'accepted', display: 'القاهرة', tier: 'common', points: 10 });
   });
 
+  it('offers a correction one edit from an alias, then scores the answer it belongs to', async () => {
+    const { runId } = await game.startRun(P1);
+    await show(runId, P1, 1);
+    expect(await game.answer(runId, P1, { n: 1, input: 'cairp' })).toEqual({
+      status: 'correction',
+      correction: { display: 'القاهرة' },
+    });
+    const r = await game.answer(runId, P1, { n: 1, input: 'cairp', confirmCorrection: true });
+    expect(r).toMatchObject({ status: 'accepted', display: 'القاهرة' });
+  });
+
+  it('matches answers and aliases stored before repeated ي/و were collapsed', async () => {
+    const day = dayFromSeeds('2026-12-07', config.epochDay, V0_PROMPTS);
+    const city = day.prompts[0]!;
+    city.answers.push({ id: 'old-key', display: 'سوسييداد', key: 'سوسييداد', priorShare: 0.001 });
+    city.aliases.set('داوودي', 'old-key');
+    days.set('2026-12-07', day);
+    expect(await answerFirst(P1, 'سوسيداد')).toMatchObject({
+      status: 'accepted',
+      display: 'سوسييداد',
+    });
+    expect(await answerFirst('player-two-bbbb', 'داودي')).toMatchObject({
+      status: 'accepted',
+      display: 'سوسييداد',
+    });
+  });
+
   it('signs a receipt for the answer', async () => {
     const r = await answerFirst(P1, 'القاهرة');
     if (r.status !== 'accepted') throw new Error('expected accepted');

@@ -52,4 +52,25 @@ describe('findCorrection', () => {
     expect(findCorrection('سامسونجغ', close)).toBeUndefined();
     expect(findCorrection('سامسونجج', [close[0]!])?.id).toBe(1);
   });
+
+  it('corrects one edit from an alias, and counts an answer and its aliases as one', () => {
+    const club = [
+      { key: 'ريال سوسيداد', id: 7 },
+      { key: 'سوسيداد', id: 7 },
+      { key: 'real sociedad', id: 7 },
+    ];
+    expect(findCorrection('سوسيدد', club)?.id).toBe(7);
+    expect(findCorrection('ريال سوسيدادد', club)?.id).toBe(7);
+    expect(findCorrection('real sosiedad', club)?.id).toBe(7);
+    // Within reach of both the answer and its alias: still one target.
+    const spellings = [
+      { key: 'سامسونج', id: 1 },
+      { key: 'سامسونغ', id: 1 },
+    ];
+    expect(findCorrection('سامسونك', spellings)?.id).toBe(1);
+  });
+
+  it('stays ambiguous when candidates without ids are both in reach', () => {
+    expect(findCorrection('سامسونك', [{ key: 'سامسونج' }, { key: 'سامسونغ' }])).toBeUndefined();
+  });
 });

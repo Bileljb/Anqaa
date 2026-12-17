@@ -42,6 +42,16 @@ const APOSTROPHES_RE = /['’‘`ʼ]/g;
 const NON_WORD_RE = /[^\p{L}\p{N}\s]/gu;
 const COMBINING_MARKS_RE = /\p{M}/gu;
 const WHITESPACE_RE = /\s+/g;
+// Runs of yeh or waw, after folding (so ئ/ى/ؤ join them): «سوسييداد», «داوود».
+const REPEATED_YEH_WAW_RE = /([يو])\1+/g;
+
+/**
+ * Collapses repeated ي and و to one. The last step of `normalizeAnswer`, so applying it to a
+ * key stored under the older rules gives the key those rules give today; it is idempotent.
+ */
+export function foldKey(key: string): string {
+  return key.replace(REPEATED_YEH_WAW_RE, '$1');
+}
 
 function foldDigits(s: string): string {
   return s.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => {
@@ -83,7 +93,7 @@ export function normalizeAnswer(raw: string): NormalizeResult {
   s = collapseSpaces(s.replace(APOSTROPHES_RE, '').replace(NON_WORD_RE, ' '));
   if (s.length === 0) return { ok: false, reason: 'empty' };
 
-  return { ok: true, key: stripLeadingArticle(s) };
+  return { ok: true, key: foldKey(stripLeadingArticle(s)) };
 }
 
 /** First letter of a key, for `letterRule` prompts (§8.2 step 6). Rule letters are folded too. */

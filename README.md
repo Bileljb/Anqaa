@@ -79,7 +79,14 @@ pnpm --filter @anqa/api admin suggestions mark <done|rejected> <id>...
 
 ### Validity and the review queue (V1.11)
 
-An answer is valid only if a source confirms it (§8.3.1): the seeded list, a Wikidata import or an admin. Anything else is rejected as «غير معروف» and counted in the review queue (normalized key only, flushed every 60 s). A typo gets a "هل تقصد…؟" confirmation only when exactly one answer is within reach. No LLM in V1.
+An answer is valid only if a source confirms it (§8.3.1): the seeded list, a Wikidata import or an admin. Anything else is rejected as «غير معروف» and counted in the review queue (normalized key only, flushed every 60 s). A typo gets a "هل تقصد…؟" confirmation only when exactly one answer is within reach (its spellings count as one, and are typo targets too). No LLM in V1.
+
+After a normalization change, bring stored keys up to date before seeding or importing (the game itself folds them as it loads a day):
+
+```sh
+pnpm --filter @anqa/api admin rekey            # list the rows that would change
+pnpm --filter @anqa/api admin rekey --apply
+```
 
 ```sh
 pnpm --filter @anqa/api admin review list [--prompt arab-city] [--min 3]

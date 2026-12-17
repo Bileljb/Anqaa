@@ -433,6 +433,7 @@ export const LONG_TAIL: Readonly<Record<string, SeedAnswer[]>> = {
     a('أولمبيك مارسيليا', 0.002, 'مارسيليا'),
     a('إشبيلية', 0.002, 'sevilla'),
     a('فالنسيا', 0.002, 'valencia'),
+    a('ريال سوسيداد', 0.002, 'سوسيداد', 'real sociedad'),
     a('نيوكاسل', 0.002, 'newcastle'),
     a('بيراميدز', 0.002, 'pyramids'),
     a('المصري', 0.002),

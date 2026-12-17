@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   answerShapeProblem,
   displayForm,
+  foldKey,
   hasLetters,
   matchesLetterRule,
   normalizeAnswer,
@@ -54,6 +55,38 @@ describe('normalizeAnswer — details', () => {
     expect(key('مؤمن')).toBe(key('مومن'));
     expect(key('هيئة')).toBe(key('هييه'));
     expect(key('ہلال')).toBe(key('هلال'));
+  });
+
+  it('unifies alef forms, taa marbuta and alef maqsura', () => {
+    expect(key('أحمد')).toBe('احمد');
+    expect(key('إسبانيا')).toBe(key('اسبانيا'));
+    expect(key('آسيا')).toBe(key('اسيا'));
+    expect(key('سوسة')).toBe(key('سوسه'));
+    expect(key('مصطفى')).toBe(key('مصطفي'));
+  });
+
+  it('collapses repeated yeh and waw', () => {
+    expect(key('ريال سوسييداد')).toBe(key('ريال سوسيداد'));
+    expect(key('ريال سوسيييداد')).toBe('ريال سوسيداد');
+    expect(key('داوود')).toBe(key('داود'));
+    expect(key('طاووس')).toBe('طاوس');
+    // Hamza seats fold to ي/و first, then join the run.
+    expect(key('كهربائي')).toBe('كهرباي');
+    expect(key('بؤونة')).toBe(key('بونه'));
+    // Other doubled letters stay.
+    expect(key('مكة')).toBe('مكه');
+    expect(key('عباس')).not.toBe(key('عبس'));
+  });
+});
+
+describe('foldKey', () => {
+  it('maps a key stored under the older rules to the key normalizeAnswer gives now', () => {
+    expect(foldKey('ريال سوسييداد')).toBe(key('ريال سوسييداد'));
+    expect(foldKey('حطييه')).toBe(key('الحطيئة'));
+  });
+
+  it('is idempotent', () => {
+    expect(foldKey(foldKey('فييينا'))).toBe(foldKey('فييينا'));
   });
 
   it('lowercases Latin and folds Latin accents', () => {

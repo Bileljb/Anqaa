@@ -5,6 +5,7 @@ import {
   blendedShare,
   dayKey,
   findCorrection,
+  foldKey,
   hasLetters,
   matchesLetterRule,
   nextResetAt,
@@ -193,7 +194,7 @@ export class GameService {
       }
       if (!req.confirmCorrection)
         return { status: 'correction', correction: { display: correction.display } };
-      canonical = correction;
+      canonical = prompt.byId.get(correction.id) ?? correction;
     }
 
     const at = new Date(this.now());
@@ -329,17 +330,26 @@ export class GameService {
     for (const s of expired) Object.assign(s, { tier: 'timeout', points: 0 });
   }
 
-  /** Seeded answers plus well-established ones, most popular first. */
+  /**
+   * Seeded answers plus well-established ones, most popular first, then their aliases (each
+   * under its own key, carrying the answer's id and display).
+   */
   private async correctionCandidates(day: Day, prompt: PromptIndex): Promise<Canonical[]> {
-    const { answers } = prompt.content;
+    const { answers, aliases } = prompt.content;
     const needsCounts = answers.some((a) => a.priorShare === undefined);
     const counts = needsCounts
       ? (await this.counters.counts(day.content.dailySetId, prompt.content.position)).byCanonical
       : new Map<string, number>();
     const popularity = (c: Canonical) => (counts.get(c.id) ?? 0) + (c.priorShare ?? 0) * 1000;
-    return answers
+    const targets = answers
       .filter((c) => c.priorShare !== undefined || (counts.get(c.id) ?? 0) >= CORRECTION_MIN_COUNT)
       .sort((a, b) => popularity(b) - popularity(a));
+    const allowed = new Map(targets.map((c) => [c.id, c]));
+    const aliasTargets = [...aliases].flatMap(([key, id]) => {
+      const c = allowed.get(id);
+      return c ? [{ ...c, key }] : [];
+    });
+    return [...targets, ...aliasTargets];
   }
 
   /** Most-chosen answers by real counts (priors excluded), without banned words. */
@@ -370,10 +380,28 @@ export class GameService {
   }
 }
 
+/**
+ * Brings keys stored under older normalization rules up to today's (`foldKey`). A collection
+ * whose keys are all current is kept as is.
+ */
+function foldKeys(p: PromptContent): PromptContent {
+  const stale = (keys: Iterable<string>) => [...keys].some((k) => foldKey(k) !== k);
+  return {
+    ...p,
+    answers: stale(p.answers.map((a) => a.key))
+      ? p.answers.map((a) => ({ ...a, key: foldKey(a.key) }))
+      : p.answers,
+    aliases: stale(p.aliases.keys())
+      ? new Map([...p.aliases].map(([k, id]) => [foldKey(k), id]))
+      : p.aliases,
+    invalid: stale(p.invalid) ? new Set([...p.invalid].map(foldKey)) : p.invalid,
+  };
+}
+
 function index(content: DayContent): Day {
   return {
     content,
-    prompts: content.prompts.map((p) => {
+    prompts: content.prompts.map(foldKeys).map((p) => {
       const byId = new Map(p.answers.map((a) => [a.id, a]));
       const byKey = new Map(p.answers.map((a) => [a.key, a]));
       for (const [alias, id] of p.aliases) {
