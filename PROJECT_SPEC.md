@@ -437,6 +437,19 @@ The bird climbs 10 m per point to at most 7000 m. The sky is split into four zon
 - Reveal moments: the Anqa tier plays a 1.2 s canvas sequence (clouds part from the centre, stars brighten, a gold pixel shimmer column rises behind the sprite); the gem tier gets a brief star twinkle; reduced motion shows a static brighter sky instead.
 - Results show the highest zone reached («وصلت إلى النجوم»); the share text adds the zone name and altitude.
 - Constraints: pixel style only with the existing palette tokens plus the zone palettes (no clip-art); WCAG AA text contrast over every zone; first-load JS within the §9 budget; the canvas loop pauses when the tab is hidden and caps its frame rate on low-end devices.
+- Reusable scene: the sky is a standalone component with props `altitude` (the local player's), optional `othersAltitudes` (up to 4, each with a colour and a bird sprite id) and `reducedMotion`. It never reads solo-run state; background and zone come only from the local altitude. Special moments are events (`play('zone-crossing', zoneId)`, `play('legend')`, `play('gem')`) that solo calls now and party rounds call later.
+
+### 9.2 Party rooms
+
+Private rooms for 2–5 friends or family, playing live rounds (owner request 2026-12-17). **Not specced yet beyond visual design:** rules, scoring, networking and moderation are to be written. This format differs from the V3.1 "hot potato" mode (2–16 players, last alive wins); the owner decides whether it replaces or joins V3.1.
+
+#### Visual design
+- **Lobby:** clouds-zone backdrop; the players' birds shown together in the scene; room code and share button clearly legible on a solid panel (no text over clouds).
+- **Live round:** the same scene as solo. The ruler shows small coloured markers for the other players' altitudes, so the round feels like a climb race; the background follows the local player's altitude.
+- **Round reveal:** everyone's answer, tier sprite and points at once, with the round winner marked.
+- **Podium:** throne-zone backdrop; first place on the highest perch.
+- Works at 360 px with 5 players and stays WCAG AA over every zone.
+- Built on the reusable sky scene and events of §9.1 (V1.A).
 
 ---
 
@@ -590,6 +603,7 @@ Phases are ordered by dependency. This file deliberately contains **no time or h
 | V3.4 | Streak rank titles/cosmetics (free, original art; e.g. 5/14/30/45/60/75/100/150-day tiers) |
 | V3.5 | Moderation tooling for display/room names, report flow, mute/kick, banned-words v2 |
 | V3.6 | Load test and hardening (party sockets, abuse cases) |
+| V3.7 | Party rooms UI (§9.2): lobby, live round with others' ruler markers, round reveal, podium. **Depends on V1.A** (sky zones, reusable scene and events); rules and backend still to be specced |
 
 **Acceptance:** a 16-player room runs without desync; offensive names never appear in public lists during testing; reconnect/leave edge cases handled.
 **Gate to V4:** party rooms see healthy concurrent use and the moderation workload is manageable.
