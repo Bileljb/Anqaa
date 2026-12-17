@@ -78,7 +78,7 @@ export const ar = {
     title: 'نتيجتك اليوم',
     day: 'التحدي رقم {n}',
     outOf: 'من {max}',
-    band: 'طرت كـ{name}',
+    band: 'طرت ك{name}',
     bands: {
       common: 'حمامة',
       familiar: 'عصفور',
