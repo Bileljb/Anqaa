@@ -156,3 +156,24 @@ export function planImport(
   }
   return plan;
 }
+
+/**
+ * Match keys of WIKIDATA answers that no item of the query names any more, by label or spelling:
+ * a tightened query (`arab-city` without neighbourhoods) leaves them behind. `imported` maps each
+ * WIKIDATA answer's match key to its alias keys.
+ */
+export function staleAnswers(
+  entities: readonly WikidataEntity[],
+  imported: ReadonlyMap<string, readonly string[]>,
+  letterRule: string | null,
+): string[] {
+  const named = new Set<string>();
+  for (const e of entities)
+    for (const text of [e.labelAr, ...e.spellings]) {
+      const k = keyFor(text, letterRule);
+      if ('key' in k) named.add(k.key);
+    }
+  return [...imported]
+    .filter(([matchKey, aliases]) => !named.has(matchKey) && !aliases.some((a) => named.has(a)))
+    .map(([matchKey]) => matchKey);
+}

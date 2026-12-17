@@ -17,6 +17,7 @@ import { planImport } from '../services/wikidata';
 import {
   applyImport,
   promptKeys,
+  pruneAnswers,
   reviewAccept,
   reviewAlias,
   reviewList,
@@ -259,6 +260,39 @@ describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, ()
       { display: 'دير مواس', sitelinks: 3, priorShare: 0.0002 },
       { display: 'طنجة المتوسط', sitelinks: 70, priorShare: 0.01 },
     ]);
+  });
+
+  it('prunes stale Wikidata answers with their spellings, but keeps one a player gave', async () => {
+    const { promptId } = await promptKeys(db, `it-${tag}-arab-city`);
+    const stale = await db.canonicalAnswer.create({
+      data: {
+        promptId,
+        display: 'الشيخ عثمان',
+        matchKey: 'شيخ عثمان',
+        source: 'WIKIDATA',
+        aliases: { create: { promptId, aliasKey: 'sheikh othman' } },
+      },
+    });
+    const played = await db.canonicalAnswer.create({
+      data: {
+        promptId,
+        display: 'المعلا',
+        matchKey: 'معلا',
+        source: 'WIKIDATA',
+        sitelinks: 3,
+        priorShare: 0.0002,
+      },
+    });
+    await db.answerCount.create({
+      data: { dailySetId, position: 1, canonicalId: played.id, count: 1 },
+    });
+    expect(await pruneAnswers(db, promptId, ['شيخ عثمان', 'معلا'])).toEqual({
+      removed: ['شيخ عثمان'],
+      played: ['معلا'],
+    });
+    expect(await db.canonicalAnswer.findUnique({ where: { id: stale.id } })).toBeNull();
+    expect(await db.answerAlias.count({ where: { canonicalId: stale.id } })).toBe(0);
+    expect(await db.canonicalAnswer.findUnique({ where: { id: played.id } })).not.toBeNull();
   });
 
   it('scales a long Wikidata list so the prompt priors sum to at most 1 (§8.4)', async () => {

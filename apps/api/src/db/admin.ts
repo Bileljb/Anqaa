@@ -433,6 +433,57 @@ export async function applyImport(db: Db, promptId: string, plan: ImportPlan): P
   }, TX_OPTIONS);
 }
 
+/** The prompt's WIKIDATA answers: match key → alias keys (for `staleAnswers`). */
+export async function wikidataAnswers(db: Db, promptId: string): Promise<Map<string, string[]>> {
+  const rows = await db.canonicalAnswer.findMany({
+    where: { promptId, source: 'WIKIDATA' },
+    select: { matchKey: true, aliases: { select: { aliasKey: true } } },
+  });
+  return new Map(rows.map((r) => [r.matchKey, r.aliases.map((a) => a.aliasKey)]));
+}
+
+/**
+ * Deletes WIKIDATA answers (and their spellings) by match key, in one transaction. An answer a
+ * player already gave is kept: counts and run answers point at it by id.
+ */
+export async function pruneAnswers(
+  db: Db,
+  promptId: string,
+  matchKeys: readonly string[],
+): Promise<{ removed: string[]; played: string[] }> {
+  if (matchKeys.length === 0) return { removed: [], played: [] };
+  return db.$transaction(async (tx) => {
+    const answers = await tx.canonicalAnswer.findMany({
+      where: { promptId, source: 'WIKIDATA', matchKey: { in: [...matchKeys] } },
+      select: { id: true, matchKey: true },
+    });
+    const ids = answers.map((a) => a.id);
+    const used = new Set([
+      ...(
+        await tx.answerCount.findMany({
+          where: { canonicalId: { in: ids } },
+          select: { canonicalId: true },
+        })
+      ).map((r) => r.canonicalId),
+      ...(
+        await tx.runAnswer.findMany({
+          where: { canonicalId: { in: ids } },
+          select: { canonicalId: true },
+        })
+      ).map((r) => r.canonicalId!),
+    ]);
+    const doomed = answers.filter((a) => !used.has(a.id));
+    const doomedIds = doomed.map((a) => a.id);
+    await tx.answerAlias.deleteMany({ where: { canonicalId: { in: doomedIds } } });
+    await tx.canonicalAnswer.deleteMany({ where: { id: { in: doomedIds } } });
+    await rescaleSitelinkPriors(tx, promptId);
+    return {
+      removed: doomed.map((a) => a.matchKey),
+      played: answers.filter((a) => used.has(a.id)).map((a) => a.matchKey),
+    };
+  }, TX_OPTIONS);
+}
+
 // --- Player feedback and suggestions (§3.3, §10) ---
 
 /** Rating count and average per day, newest first. */

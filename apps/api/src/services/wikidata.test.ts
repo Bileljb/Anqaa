@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSparql, planImport, type WikidataEntity } from './wikidata';
+import { parseSparql, planImport, staleAnswers, type WikidataEntity } from './wikidata';
 
 const row = (qid: string, labelAr: string, extra: Record<string, string> = {}) => ({
   item: { value: `http://www.wikidata.org/entity/${qid}` },
@@ -136,5 +136,30 @@ describe('planImport', () => {
     );
     expect(plan.answers.map((a) => a.matchKey)).toEqual(['جمل']);
     expect(plan.skipped.map((s) => s.reason)).toEqual(['letter_rule', 'letter_rule']);
+  });
+});
+
+describe('staleAnswers', () => {
+  const entity = (labelAr: string, spellings: string[] = []): WikidataEntity => ({
+    qid: 'Q1',
+    labelAr,
+    sitelinks: 10,
+    spellings,
+  });
+
+  it('lists imported answers that no item names any more, by label or spelling', () => {
+    const imported = new Map([
+      ['قاهره', ['cairo']],
+      ['شيخ عثمان', ['sheikh othman']],
+      ['جيزه', ['giza']],
+    ]);
+    // Giza is still named, through an English spelling only.
+    const entities = [entity('القاهرة'), entity('محافظة الجيزة', ['Giza'])];
+    expect(staleAnswers(entities, imported, null)).toEqual(['شيخ عثمان']);
+  });
+
+  it('applies the letter rule like the import does', () => {
+    const imported = new Map([['مكناس', []]]);
+    expect(staleAnswers([entity('مكناس')], imported, 'م')).toEqual([]);
   });
 });

@@ -35,6 +35,8 @@ export const LONG_TAIL: Readonly<Record<string, SeedAnswer[]>> = {
     a('تدمر', 0.002, 'palmyra'),
     a('العلا', 0.002, 'alula'),
     a('نزوى', 0.002, 'nizwa'),
+    // Over 100,000, but its only city item on Wikidata is a 1-sitelink stub arab-city.rq drops.
+    a('القطيف', 0.001, 'qatif'),
   ],
   'popular-dish': [
     a('مجبوس', 0.004, 'مكبوس'),

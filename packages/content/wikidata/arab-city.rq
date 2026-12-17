@@ -1,5 +1,11 @@
 # Reference list for prompt `arab-city` (CLOSED_LIST, §8.3.1).
 # Cities in Arab League member states with at least 100,000 people, most populous first.
+# Not cities, though Wikidata types them as one (or a subclass): neighbourhoods (shiyakha,
+# neighbourhood, quarter: Helwan, Mokattam), places that no longer exist (Babylon, Ctesiphon),
+# states and provinces (Khatumo, «ولاية صحار»), and items under 5 Wikipedia sitelinks (the §8.3.1
+# notability default), which drops neighbourhoods typed only as a city (Sheikh Othman in Aden)
+# and duplicate stubs. Districts and ancient sites that are also living cities (Suez, Damascus,
+# Al Mukalla) stay. MINUS, not FILTER NOT EXISTS: the latter times out here.
 # ?links (Wikipedia sitelinks) sets each answer's prior (§8.4).
 # Import: pnpm --filter @anqa/api wikidata arab-city ../../packages/content/wikidata/arab-city.rq --dry-run cities.csv
 SELECT ?item ?labelAr ?links ?altAr ?labelEn WHERE {
@@ -11,8 +17,16 @@ SELECT ?item ?labelAr ?links ?altAr ?labelEn WHERE {
         wdt:P17 ?country ;
         wdt:P1082 ?population ;
         wikibase:sitelinks ?links .
-  FILTER(?population >= 100000)
-  ?item rdfs:label ?labelAr . FILTER(LANG(?labelAr) = "ar")
+  FILTER(?population >= 100000 && ?links >= 5)
+  # Letopolis: an ancient city only (modern Awsim is not typed as a city).
+  FILTER(?item != wd:Q1013648)
+  # neighbourhood, shiyakha, quarter, historical country, federal member state of Somalia
+  MINUS {
+    VALUES ?notCity { wd:Q123705 wd:Q7495728 wd:Q2983893 wd:Q3024240 wd:Q98129123 }
+    ?item wdt:P31 ?notCity .
+  }
+  MINUS { ?item wdt:P576 [] . }
+  ?item rdfs:label ?labelAr . FILTER(LANG(?labelAr) = "ar" && !STRSTARTS(?labelAr, "ولاية "))
   OPTIONAL { ?item skos:altLabel ?altAr . FILTER(LANG(?altAr) = "ar") }
   OPTIONAL { ?item rdfs:label ?labelEn . FILTER(LANG(?labelEn) = "en") }
 }
