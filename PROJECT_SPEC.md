@@ -421,6 +421,23 @@ V1: text string (§3.4) + static OG image. V2: dynamic OG image per score (Sator
 - **Mobile first**: design at 360 px width; desktop is a centered column.
 - **PWA (V2)**: manifest, icons, offline shell, install prompt after a completed run.
 
+### 9.1 Sky zones (V1.A)
+
+The bird climbs 10 m per point to at most 7000 m. The sky is split into four zones; the scene is derived **only** from altitude, and palette, cloud density and star density interpolate smoothly across zone borders (no hard cuts).
+
+| id | Arabic name | Altitude | Sky |
+|---|---|---|---|
+| `clouds` | السحب | 0–1499 m | dusk purple-to-orange gradient, many pixel clouds, no stars |
+| `heights` | الأعالي | 1500–3499 m | deep indigo, thin clouds, first stars |
+| `stars` | النجوم | 3500–5499 m | near-black navy, dense twinkling stars, a rare shooting star, almost no clouds |
+| `throne` | عرش العنقاء | 5500–7000 m | darkest sky, a faint gold-and-teal pixel-band aurora, slow ember particles |
+
+- `zoneForAltitude(m)` (pure, unit-tested at 0, 1499, 1500, 3499, 3500, 5499, 5500, 7000) returns the stable id, the Arabic name and the progress (0–1) inside the zone.
+- The altitude ruler labels each zone. Crossing into a higher zone on an answer shows a 1.5 s non-blocking banner («دخلت النجوم»), only the highest zone when several are crossed at once, and none with reduced motion.
+- Reveal moments: the Anqa tier plays a 1.2 s canvas sequence (clouds part from the centre, stars brighten, a gold pixel shimmer column rises behind the sprite); the gem tier gets a brief star twinkle; reduced motion shows a static brighter sky instead.
+- Results show the highest zone reached («وصلت إلى النجوم»); the share text adds the zone name and altitude.
+- Constraints: pixel style only with the existing palette tokens plus the zone palettes (no clip-art); WCAG AA text contrast over every zone; first-load JS within the §9 budget; the canvas loop pauses when the tab is hidden and caps its frame rate on low-end devices.
+
 ---
 
 ## 10. Content: prompts and pipeline
@@ -532,6 +549,11 @@ Phases are ordered by dependency. This file deliberately contains **no time or h
 | V1.10 | SEO foundations (§19): server-rendered/static pages for Home, How to play, About, Contact, Privacy, Terms; `lang`/`dir`, unique titles and descriptions, canonical URLs, Open Graph, `robots.txt`, `sitemap.xml`, Search Console verification |
 | V1.11 | **Validity pipeline** (§8.3, §8.3.1): `Prompt.validitySource`/`entityQuery`, `CanonicalAnswer.source`/`checkedAt` and the `RejectedAnswer` table (§6); resolution order; strict fuzzy rules; Wikidata import script for `CLOSED_LIST`; LLM validator with verdict cache, daily budget cap, timeout and `UNCERTAIN` fallback (**deferred** by owner decision 2026-12-08: V1 ships without the LLM step, so a cache miss goes straight to `UNCERTAIN`, rejected as unknown); non-`VALID` answers rejected as unknown (§8.3.1, §8.5); admin review queue |
 | V1.C | **Content**: 60 reviewed prompts + priors + seed aliases |
+| V1.A | **Sky identity** (§9.1), owner request 2026-12-17; sizes S ≈ ½ day, M ≈ 1 day |
+| V1.A1 | (M) Altitude zones: `zoneForAltitude`, zone palettes interpolated by altitude, star/cloud density, shooting star, aurora, embers, zone labels on the ruler |
+| V1.A2 | (S) Zone-crossing banner (1.5 s, non-blocking, highest zone only, none with reduced motion) |
+| V1.A3 | (M) Anqa reveal sequence (1.2 s: clouds part, stars brighten, gold shimmer column); gem star twinkle; static brighter state with reduced motion |
+| V1.A4 | (S) Highest zone on the results screen and in the share text |
 
 **Acceptance:** 14 days of sets scheduled ahead; two concurrent test runs behave correctly; an `answer` replayed after the deadline is rejected; the share string renders correctly in WhatsApp (RTL); load test of 100 req/s on `/today` and 50 req/s on `/answer` passes; privacy page live; indexable pages return full HTML without running JavaScript; Lighthouse SEO score ≥ 90; sitemap submitted in Search Console; for each of 3 test prompts, a real answer is `VALID`, a made-up word is rejected (`INVALID` or `UNCERTAIN`, never scored), and a typo within the fuzzy limits asks for confirmation (V1.11).
 **Gate to V2 (initial targets, not benchmarks):** ≥ 200 daily completions on 7 consecutive days, completion rate ≥ 70% of starts, share-click rate ≥ 10% of completions, D1 retention ≥ 25%. If missed: fix the loop (prompt quality, timer, result screen) before adding features.
