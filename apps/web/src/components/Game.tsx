@@ -206,25 +206,29 @@ export function Game() {
       : outcomes.reduce((sum, o) => sum + (o ? pointsFor(o) : 0), 0);
   const altitude = score * METERS_PER_POINT;
   const inRun = phase.kind === 'prompt' || phase.kind === 'reveal';
+  const ruler = inRun || phase.kind === 'results';
 
   return (
     <>
       {/* Stays mounted across all prompts and the results, so the bird keeps its altitude. */}
       <SkyScene altitude={altitude} burst={burst} />
-      {(inRun || phase.kind === 'results') && <AltitudeRuler altitude={altitude} />}
-      {inRun && (
-        <div className="mb-6">
-          <Hud
-            score={score}
-            altitude={altitude}
-            outcomes={outcomes}
-            current={phase.n}
-            sound={sound}
-            onSound={toggleSound}
-          />
-        </div>
-      )}
-      {renderPhase()}
+      {ruler && <AltitudeRuler altitude={altitude} />}
+      {/* Where the ruler sits in the page gutter (narrow screens), keep the cards clear of it. */}
+      <div className={`flex flex-1 flex-col ${ruler ? 'max-[500px]:pe-2' : ''}`}>
+        {inRun && (
+          <div className="mb-6">
+            <Hud
+              score={score}
+              altitude={altitude}
+              outcomes={outcomes}
+              current={phase.n}
+              sound={sound}
+              onSound={toggleSound}
+            />
+          </div>
+        )}
+        {renderPhase()}
+      </div>
     </>
   );
 

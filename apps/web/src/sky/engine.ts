@@ -14,6 +14,10 @@ const CLOUD_LAYERS = [
   { parallax: 0.5, alpha: 0.42, count: 3, scale: 0.85, drift: 3 },
   { parallax: 1, alpha: 0.6, count: 3, scale: 1.15, drift: 5 },
 ];
+/** Width of the content column in CSS pixels (`max-w-md` on <main>). */
+const CONTENT_COLUMN_PX = 448;
+/** Most a cloud may show behind the content column, so text stays readable over it. */
+const CLOUD_ALPHA_BEHIND_CONTENT = 0.25;
 const STAR_COUNT = 70;
 const EMBER_COLORS = ['#ffc93c', '#f46036', '#fff1a8', '#d7263d'];
 
@@ -295,10 +299,18 @@ export class SkyEngine {
     // Clouds thin out the higher the bird climbs.
     const span = h + 40;
     const cloudFade = 1 - 0.65 * a;
+    // The centered content column, in scene pixels (the whole width on a phone).
+    const colW = Math.min(w, CONTENT_COLUMN_PX / PIXEL);
+    const colStart = (w - colW) / 2;
     CLOUD_LAYERS.forEach((layer, i) => {
-      ctx.globalAlpha = layer.alpha * cloudFade;
+      const alpha = layer.alpha * cloudFade;
+      const behind = Math.min(alpha, CLOUD_ALPHA_BEHIND_CONTENT);
       const scroll = this.cam * SCROLL_PER_M * layer.parallax;
       for (const c of this.clouds[i]!) {
+        // Eases to the cap as the cloud drifts over the column, instead of popping.
+        const cw = c.sprite.width;
+        const overlap = Math.min(c.x + cw, colStart + colW) - Math.max(c.x, colStart);
+        ctx.globalAlpha = alpha + (behind - alpha) * clamp01(overlap / cw);
         const y = mod(c.y + scroll, span) - 20;
         ctx.drawImage(c.sprite, Math.round(c.x), Math.round(y));
       }
