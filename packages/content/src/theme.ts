@@ -27,6 +27,9 @@ export const OUTCOME_GLOW: Readonly<Record<Outcome, number>> = {
 
 export const INK = '#f4efe6';
 
+/** Party rooms (§9.2): one colour per seat, for the player's dot, bird and ruler marker. */
+export const PARTY_SEAT_COLORS = ['#ff8a5c', '#5cc8ff', '#7ee081', '#ff7ac6', '#ffd447'] as const;
+
 /** Secondary text and the warm accent, as in globals.css (`--color-ink-soft`, `--color-dawn`). */
 export const INK_SOFT = '#b9c0d6';
 export const DAWN = '#f6b25b';

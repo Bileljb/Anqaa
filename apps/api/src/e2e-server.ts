@@ -10,6 +10,8 @@ import { MemoryRateLimiter } from './lib/rate-limit';
 import { MemoryCounters } from './services/counters';
 import { GameService } from './services/game';
 import { dayFromSeeds, MemoryStore } from './services/memory-store';
+import { DEFAULT_PARTY_LIMITS, PartyService } from './services/party';
+import { MemoryPartySource } from './services/party-memory';
 
 if (process.env.NODE_ENV === 'production') throw new Error('e2e-server is for tests only');
 
@@ -18,5 +20,9 @@ checkConfig(config, {});
 const store = new MemoryStore((date) => dayFromSeeds(date, config.epochDay, V0_PROMPTS));
 const app = createApp(new GameService(config, { store, counters: new MemoryCounters() }), {
   limiter: new MemoryRateLimiter(),
+  party: new PartyService(
+    { ...config, ...DEFAULT_PARTY_LIMITS },
+    new MemoryPartySource(V0_PROMPTS),
+  ),
 });
 app.listen(config.port, () => console.log(`e2e api listening on :${config.port}`));

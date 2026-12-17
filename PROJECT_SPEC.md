@@ -441,7 +441,20 @@ The bird climbs 10 m per point to at most 7000 m. The sky is split into four zon
 
 ### 9.2 Party rooms
 
-Private rooms for 2–5 friends or family, playing live rounds (owner request 2026-12-17). **Not specced yet beyond visual design:** rules, scoring, networking and moderation are to be written. This format differs from the V3.1 "hot potato" mode (2–16 players, last alive wins); the owner decides whether it replaces or joins V3.1.
+Private rooms for 2–5 friends or family, playing live rounds (owner request 2026-12-17; built early, on the owner's go-ahead, before the V1 gate). This format differs from the V3.1 "hot potato" mode (2–16 players, last alive wins); the owner decides whether it replaces or joins V3.1.
+
+#### Rules (as built)
+- **Rooms:** private only, no public list, no matchmaking, no chat. The host picks 2–5 players (enforced on the server) and gets a 6-character code without look-alikes (no 0/O/1/I/L), a `/party/CODE` link and a WhatsApp invite. No accounts: the anonymous player id plus a nickname (2–16 letters, digits, spaces, `_`, `-`; banned-words filter; unique in the room). Joining is refused when the room is full, started or expired, each with its own message. Reloading or a second tab rejoins.
+- **Lobby:** players shown live with seat colours; only the host can start, with at least 2 present players. A leaving host passes the role to the next player who joined.
+- **Game:** 7 rounds (fewer if the pool is smaller), prompts drawn at random from prompts the daily game already used, topped up with APPROVED ones while fewer than 7 were used; never today's or a future set's prompts, no repeats in a room, a rematch avoids prompts already played there. The server owns the clock: 30 s per round (+3 s grace), closed early once every present player has answered. A player is away after 10 s without a request; rounds no longer wait for them.
+- **Scoring:** the solo validity gate and confirm-on-typo flow (§8.2–8.3.1), tiers from the answer's prior blended with its all-time daily counts. **Party answers are never counted**, so friends typing the same answer cannot move the daily distributions.
+- **Reveal:** 8 s with every player's answer, tier and points; the round winner is the highest scorer (shared on ties; nobody when everyone is level). During a round others only see who has answered.
+- **End:** podium, totals, highest zone per player, WhatsApp result share («فزت في غرفة عنقاء · النجوم · 4500م»), and a host rematch that keeps the room and players with new prompts.
+
+#### Networking and limits (as built)
+- Room state in the API process memory, advanced on each request (no timers, no Redis commands). **One API instance** while rooms live in memory; a restart closes open rooms. Moving to Redis is the step before running several instances.
+- Clients poll the room once a second (`GET /api/party/:code`); actions are POSTs (create, join, start, answer, rematch, leave). Polling was chosen over SSE because it works the same behind the Next.js rewrite, tunnels and any host.
+- Turnstile on room creation, per-IP and per-player rate limits, at most 3 open rooms per IP and 2000 per process, rooms deleted 2 h after their last activity. No ads on party screens.
 
 #### Visual design
 - **Lobby:** clouds-zone backdrop; the players' birds shown together in the scene; room code and share button clearly legible on a solid panel (no text over clouds).
@@ -603,7 +616,7 @@ Phases are ordered by dependency. This file deliberately contains **no time or h
 | V3.4 | Streak rank titles/cosmetics (free, original art; e.g. 5/14/30/45/60/75/100/150-day tiers) |
 | V3.5 | Moderation tooling for display/room names, report flow, mute/kick, banned-words v2 |
 | V3.6 | Load test and hardening (party sockets, abuse cases) |
-| V3.7 | Party rooms UI (§9.2): lobby, live round with others' ruler markers, round reveal, podium. **Depends on V1.A** (sky zones, reusable scene and events); rules and backend still to be specced |
+| V3.7 | Party rooms (§9.2): lobby, live round with others' ruler markers, round reveal, podium, rules and backend. **Built early (2026-12-17) on the owner's go-ahead**; still to do: Redis-backed rooms before running more than one API instance |
 
 **Acceptance:** a 16-player room runs without desync; offensive names never appear in public lists during testing; reconnect/leave edge cases handled.
 **Gate to V4:** party rooms see healthy concurrent use and the moderation workload is manageable.

@@ -2,7 +2,9 @@ import express, { type ErrorRequestHandler } from 'express';
 import { MemoryRateLimiter } from './lib/rate-limit';
 import { noHumanCheck, type HumanCheck } from './lib/turnstile';
 import { apiRouter } from './routes/api';
+import { partyRouter } from './routes/party';
 import { GameError, type GameService } from './services/game';
+import { PartyError, type PartyService } from './services/party';
 
 export interface AppOptions {
   /** Turnstile check on run/start; off by default (tests, dev without TURNSTILE_SECRET). */
@@ -12,6 +14,8 @@ export interface AppOptions {
   trustProxy?: string;
   /** Called with errors that become a 500 (error reporting). */
   onUnexpectedError?: (err: unknown) => void;
+  /** Party rooms (§9.2); /api/party is not mounted without it. */
+  party?: PartyService;
 }
 
 export function createApp(game: GameService, options: AppOptions = {}): express.Express {
@@ -23,18 +27,19 @@ export function createApp(game: GameService, options: AppOptions = {}): express.
     res.set('Cache-Control', 'no-store');
     next();
   });
-  app.use(
-    '/api',
-    apiRouter(game, {
-      humanCheck: options.humanCheck ?? noHumanCheck,
-      limiter: options.limiter ?? new MemoryRateLimiter(),
-    }),
-  );
+  const humanCheck = options.humanCheck ?? noHumanCheck;
+  const limiter = options.limiter ?? new MemoryRateLimiter();
+  if (options.party) app.use('/api/party', partyRouter(options.party, { humanCheck, limiter }));
+  app.use('/api', apiRouter(game, { humanCheck, limiter }));
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'not found' });
   });
 
   const onError: ErrorRequestHandler = (err: unknown, _req, res, _next) => {
+    if (err instanceof PartyError) {
+      res.status(err.status).json({ error: err.code });
+      return;
+    }
     if (err instanceof GameError) {
       res.status(err.status).json({ error: err.message });
       return;

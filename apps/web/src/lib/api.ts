@@ -8,6 +8,9 @@ import {
   type ShowPromptResponse,
   type StartRunResponse,
   type TodayResponse,
+  type PartyAnswerRequest,
+  type PartyAnswerResponse,
+  type PartyRoomView,
 } from '@anqa/shared';
 import { getPlayerId } from './player';
 
@@ -48,4 +51,18 @@ export const api = {
   finish: (runId: string) => call<FinishResponse>('POST', `/run/${runId}/finish`),
   feedback: (req: FeedbackRequest) => call<void>('POST', '/feedback', req),
   suggest: (req: SuggestRequest) => call<void>('POST', '/suggest', req),
+};
+
+/** Party rooms (§9.2). Errors carry a PartyErrorCode in `message`. */
+export const partyApi = {
+  create: (maxPlayers: number, nickname: string, turnstileToken?: string) =>
+    call<PartyRoomView>('POST', '/party', { maxPlayers, nickname, turnstileToken }),
+  join: (code: string, nickname: string) =>
+    call<PartyRoomView>('POST', `/party/${code}/join`, { nickname }),
+  state: (code: string) => call<PartyRoomView>('GET', `/party/${code}`),
+  start: (code: string) => call<PartyRoomView>('POST', `/party/${code}/start`),
+  answer: (code: string, req: PartyAnswerRequest) =>
+    call<PartyAnswerResponse>('POST', `/party/${code}/answer`, req),
+  rematch: (code: string) => call<PartyRoomView>('POST', `/party/${code}/rematch`),
+  leave: (code: string) => call<void>('POST', `/party/${code}/leave`),
 };

@@ -163,6 +163,12 @@ The prompt bank is `PROMPT_BANK` in `packages/content` (V0 plus the V1 drafts in
 
 The play screens sit on a canvas sky ([apps/web/src/sky/](apps/web/src/sky/), loaded lazily): an altitude gradient, parallax clouds, stars and the player's bird, which climbs 10 m per point (`METERS_PER_POINT`). It renders at a third of the screen resolution, scaled up pixelated; with `prefers-reduced-motion` it draws still frames only, and it pauses while the tab is hidden. Sprites are palette + string grids in `packages/content/src/sprites.ts`; tier colors and sky stops are in `theme.ts`, where a test keeps every tier color AA-readable on every sky color. The web app imports only `@anqa/content/sprites` and `@anqa/content/theme` (ESLint blocks the package root, which holds the answers). To switch to drawn art, load a PNG sheet and build the atlas with `sheetAtlas` instead of `gridAtlas`. Sound is synthesized with Web Audio and off by default.
 
+### Party rooms (§9.2)
+
+Private live rooms for 2 to 5 friends or family at `/party`: create a room (nickname and player count) or join by code or link. The host starts; 7 rounds of 30 s on random prompts the daily game already used (approved ones top the pool up early on), never today's or a future set. Answers go through the solo validity gate and are scored against priors and all-time daily counts; party answers are never counted. Each round ends when everyone present has answered or at the deadline, then everyone's answers show for 8 s; the podium has a rematch button and a WhatsApp share.
+
+Rooms live in the API process's memory (no Redis commands): **run one API instance** while party rooms are on, and a restart closes open rooms. Clients poll `GET /api/party/:code` once a second. Turnstile on room creation, rate limits per IP and player, at most 3 open rooms per IP, rooms expire 2 h after the last activity.
+
 ## Game notes
 
 - The API serves the `DailySet` scheduled for today (`admin schedule`); with none, `/today` and `/run/start` answer 503 and the web app says to come back later. Runs, answers and counts live in Postgres (counts move to Redis in V1.4).
