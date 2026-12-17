@@ -1,6 +1,7 @@
 import { MAX_SCORE, buildShareText, type FinishResponse, type PromptResult } from '@anqa/shared';
 import Link from 'next/link';
 import { fmt, plural, ar } from '@/i18n/ar';
+import { shareZoneLine, zoneForScore } from '@/lib/zones';
 import { BellCurve } from './BellCurve';
 import { Countdown } from './Countdown';
 import { Feedback } from './Feedback';
@@ -15,6 +16,7 @@ export function Results({ data }: { data: FinishResponse }) {
     dayNumber: data.dayNumber,
     score: data.score,
     outcomes: data.perPrompt.map((p) => p.outcome),
+    zoneLine: shareZoneLine(data.score),
   });
 
   return (
@@ -27,6 +29,9 @@ export function Results({ data }: { data: FinishResponse }) {
         <p className="text-ink-soft">{fmt(ar.results.outOf, { max: MAX_SCORE })}</p>
         <p className="font-display text-3xl" style={outcomeText(data.band)}>
           {fmt(ar.results.band, { name: ar.results.bands[data.band] })}
+        </p>
+        <p className="text-ink-soft">
+          {fmt(ar.results.reachedZone, { zone: zoneForScore(data.score).name })}
         </p>
       </header>
 

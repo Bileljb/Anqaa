@@ -89,6 +89,9 @@ export const ar = {
     day: 'التحدي رقم {n}',
     outOf: 'من {max}',
     band: 'طرت ك{name}',
+    reachedZone: 'وصلت إلى {zone}',
+    /** Share-text line (§9.1): highest zone and altitude. */
+    shareZone: '{zone} · {meters}م',
     bands: {
       common: 'حمامة',
       familiar: 'عصفور',

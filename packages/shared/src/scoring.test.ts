@@ -43,4 +43,21 @@ describe('buildShareText', () => {
     expect(lines[1]).toBe('\u200F310');
     expect(lines[3]).toBe('\u200F🦅🕊️🦅🦅🐦⬛🦚');
   });
+
+  it('adds the zone line after the score, RLM-led like the others', () => {
+    const text = buildShareText({
+      title: 'عنقاء',
+      dayNumber: 145,
+      score: 450,
+      outcomes: ['gem'],
+      zoneLine: 'النجوم · 4500م',
+    });
+    expect(text.split('\n')).toEqual([
+      '\u200Fعنقاء #145 🪶',
+      '\u200F450',
+      '\u200Fالنجوم · 4500م',
+      '',
+      '\u200F🦚',
+    ]);
+  });
 });

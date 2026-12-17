@@ -70,6 +70,9 @@ test('a full run reaches the result screen with stats and share text', async ({
   const shared = decodeURIComponent(wa!.split('text=')[1]!);
   expect(shared.startsWith(`${RLM}عنقاء #`)).toBe(true);
   for (const [, answer] of ANSWERS) expect(shared).not.toContain(answer);
+  // Seven common answers: 70 points, 700 m, the clouds zone (§9.1).
+  await expect(page.getByText('وصلت إلى السحب')).toBeVisible();
+  expect(shared.split('\n')[2]).toBe(`${RLM}السحب · 700م`);
 
   await page.getByRole('button', { name: 'نسخ' }).click();
   await expect(page.getByText('تم النسخ ✓')).toBeVisible();

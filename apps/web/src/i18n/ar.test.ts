@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ar, fmt } from './ar';
 
 // Tatweel (kashida) is a stretching glyph, not a letter; it must never sit in UI copy.
-const TATWEEL = /ـ/;
+const TATWEEL = /\u0640/;
 
 describe('tier and band labels', () => {
   it('renders the results band without a tatweel', () => {

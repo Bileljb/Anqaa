@@ -39,7 +39,7 @@ describe('normalizeAnswer — spec §15 fixtures', () => {
 
 describe('normalizeAnswer — details', () => {
   it('strips tatweel, zero-width and bidi marks', () => {
-    expect(key('مـــصر')).toBe('مصر');
+    expect(key('م\u0640\u0640\u0640صر')).toBe('مصر');
     expect(key('\u200Fمصر\u200B')).toBe('مصر');
   });
 

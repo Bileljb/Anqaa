@@ -9,15 +9,29 @@ export interface ShareTextInput {
   dayNumber: number;
   score: number;
   outcomes: readonly Outcome[];
+  /** Highest sky zone and altitude, already worded (e.g. «النجوم · 4500م»), on its own line. */
+  zoneLine?: string;
 }
 
 /**
  * Spoiler-free share string (§3.4). Each line starts with RLM so WhatsApp/Telegram
  * lay it out right-to-left even when a line begins with digits or emoji.
  */
-export function buildShareText({ title, dayNumber, score, outcomes }: ShareTextInput): string {
+export function buildShareText({
+  title,
+  dayNumber,
+  score,
+  outcomes,
+  zoneLine,
+}: ShareTextInput): string {
   const emojis = outcomes.map((o) => (o === 'timeout' ? TIMEOUT_EMOJI : TIER_EMOJI[o])).join('');
-  return [`${RLM}${title} #${dayNumber} 🪶`, `${RLM}${score}`, '', `${RLM}${emojis}`].join('\n');
+  return [
+    `${RLM}${title} #${dayNumber} 🪶`,
+    `${RLM}${score}`,
+    ...(zoneLine ? [`${RLM}${zoneLine}`] : []),
+    '',
+    `${RLM}${emojis}`,
+  ].join('\n');
 }
 
 export type ShareTarget = 'whatsapp' | 'telegram' | 'x';
