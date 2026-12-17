@@ -46,7 +46,7 @@ export function Game() {
   const [pending, setPending] = useState<{ input: string; display: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [outcomes, setOutcomes] = useState<RunProgress>(emptyProgress);
-  const [burst, setBurst] = useState(0);
+  const [burst, setBurst] = useState<{ n: number; tier: 'gem' | 'legend' } | null>(null);
   const [sound, setSound] = useState(soundEnabled);
   const runId = useRef<string | null>(null);
   const booted = useRef(false);
@@ -141,7 +141,7 @@ export function Game() {
       return updated;
     });
     playOutcome(tier, soundRef.current);
-    if (tier === 'legend') setBurst((b) => b + 1);
+    if (tier === 'gem' || tier === 'legend') setBurst({ n: revealed.n, tier });
   }, [revealed]);
 
   const toggleSound = useCallback((on: boolean) => {

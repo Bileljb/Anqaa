@@ -2,13 +2,12 @@ import { MAX_ALTITUDE } from '@anqa/shared';
 import { PLAYER_FRAME } from '@anqa/content/sprites';
 import { HORIZON_GLOW, SKY_STOPS, hexToRgb } from '@anqa/content/theme';
 import { makeCanvas, type SpriteAtlas } from './atlas';
+import { birdY, clamp01, riseAltitude } from './motion';
 
 /** CSS pixels per scene pixel: the scene renders small and is scaled up pixelated. */
 export const PIXEL = 3;
 /** Scene pixels the nearest cloud layer scrolls per metre climbed. */
 const SCROLL_PER_M = 0.25;
-/** How far ahead of the camera the bird flies while climbing, in scene pixels per metre. */
-const BIRD_LEAD_PER_M = 0.12;
 const CLOUD_LAYERS = [
   { parallax: 0.2, alpha: 0.28, count: 4, scale: 0.6, drift: 1.5 },
   { parallax: 0.5, alpha: 0.42, count: 3, scale: 0.85, drift: 3 },
@@ -19,7 +18,24 @@ const CONTENT_COLUMN_PX = 448;
 /** Most a cloud may show behind the content column, so text stays readable over it. */
 const CLOUD_ALPHA_BEHIND_CONTENT = 0.25;
 const STAR_COUNT = 70;
-const EMBER_COLORS = ['#ffc93c', '#f46036', '#fff1a8', '#d7263d'];
+/** Pixel bursts on rare reveals: the Anqa's embers, and a shorter violet spray for a gem. */
+const BURSTS = {
+  legend: {
+    colors: ['#ffc93c', '#f46036', '#fff1a8', '#d7263d'],
+    phone: 36,
+    wide: 60,
+    life: [0.7, 1.4],
+    speed: [15, 55],
+  },
+  gem: {
+    colors: ['#d39bff', '#f1dcff', '#a46de0'],
+    phone: 20,
+    wide: 32,
+    life: [0.4, 0.8],
+    speed: [12, 40],
+  },
+} as const;
+export type BurstTier = keyof typeof BURSTS;
 
 interface Cloud {
   x: number;
@@ -38,7 +54,6 @@ interface Particle {
 }
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 
 function mix(a: string, b: string, t: number): string {
@@ -94,7 +109,10 @@ export class SkyEngine {
   private time = 0;
   private running = false;
   private target = 0;
+  /** Altitude the bird is drawn at, rising from `birdFrom` to `target`. */
   private bird = 0;
+  private birdFrom = 0;
+  private riseT = 0;
   private cam = 0;
   private flap = 0;
   private reduced: boolean;
@@ -142,8 +160,13 @@ export class SkyEngine {
 
   setAltitude(meters: number, instant = false): void {
     if (meters > this.target + 1) this.flap = 1.1;
-    this.target = Math.min(meters, MAX_ALTITUDE);
-    if (instant || this.reduced) this.bird = this.cam = this.target;
+    const target = Math.min(meters, MAX_ALTITUDE);
+    if (target !== this.target) {
+      this.birdFrom = this.bird;
+      this.riseT = 0;
+    }
+    this.target = target;
+    if (instant || this.reduced) this.bird = this.birdFrom = this.cam = this.target;
     if (this.reduced) this.draw();
   }
 
@@ -157,15 +180,16 @@ export class SkyEngine {
     } else this.start();
   }
 
-  /** Ember burst from the bird for the Anqa tier. */
-  burst(): void {
+  /** Pixel burst from the bird on a gem or Anqa reveal; none with reduced motion. */
+  burst(tier: BurstTier): void {
     if (this.reduced) return;
+    const b = BURSTS[tier];
     const { x, y } = this.birdPos();
-    const count = this.canvas.clientWidth < 768 ? 36 : 60;
+    const count = this.canvas.clientWidth < 768 ? b.phone : b.wide;
     for (let i = 0; i < count; i++) {
       const angle = rand(-Math.PI, 0);
-      const speed = rand(15, 55);
-      const life = rand(0.7, 1.4);
+      const speed = rand(b.speed[0], b.speed[1]);
+      const life = rand(b.life[0], b.life[1]);
       this.embers.push({
         x: x + rand(-3, 3),
         y: y + rand(-3, 3),
@@ -173,7 +197,7 @@ export class SkyEngine {
         vy: Math.sin(angle) * speed,
         life,
         maxLife: life,
-        color: EMBER_COLORS[i % EMBER_COLORS.length]!,
+        color: b.colors[i % b.colors.length]!,
         size: Math.random() < 0.3 ? 2 : 1,
       });
     }
@@ -225,8 +249,10 @@ export class SkyEngine {
   private update(dt: number): void {
     this.time += dt;
     const prevCam = this.cam;
-    // The bird darts ahead; the camera follows more slowly, so the world scrolls past.
-    this.bird += (this.target - this.bird) * (1 - Math.exp(-dt * 4));
+    // The bird eases up to its new height; the camera follows more slowly, so the world
+    // scrolls past.
+    this.riseT += dt;
+    this.bird = riseAltitude(this.birdFrom, this.target, this.riseT);
     this.cam += (this.target - this.cam) * (1 - Math.exp(-dt * 1.6));
     this.flap = Math.max(0, this.flap - dt);
     const scrolled = (this.cam - prevCam) * SCROLL_PER_M;
@@ -255,11 +281,13 @@ export class SkyEngine {
   }
 
   private birdPos(): { x: number; y: number } {
-    const base = this.h * 0.8;
-    const lead = Math.min((this.bird - this.cam) * BIRD_LEAD_PER_M, this.h * 0.45);
+    const { height } = this.atlas.size('player');
     const bob = this.reduced ? 0 : Math.sin(this.time * 2.2) * 1.2;
     const sway = this.reduced ? 0 : Math.sin(this.time * 0.7) * 3;
-    return { x: Math.round(this.w * 0.3 + sway), y: Math.round(base - lead + bob) };
+    return {
+      x: Math.round(this.w * 0.3 + sway),
+      y: Math.round(birdY(this.bird, this.h, height) + bob),
+    };
   }
 
   private draw(): void {

@@ -2,13 +2,13 @@
 
 import { useEffect, useRef } from 'react';
 import { gridAtlas } from './atlas';
-import { SkyEngine } from './engine';
+import { SkyEngine, type BurstTier } from './engine';
 
 interface Props {
   /** Bird altitude in metres. */
   altitude: number;
-  /** Increment to fire the Anqa ember burst. */
-  burst: number;
+  /** A new object fires a pixel burst for that tier (gem or Anqa). */
+  burst: { n: number; tier: BurstTier } | null;
 }
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
@@ -46,7 +46,7 @@ export default function SkyScene({ altitude, burst }: Props) {
   }, [altitude]);
 
   useEffect(() => {
-    if (burst > 0) engineRef.current?.burst();
+    if (burst) engineRef.current?.burst(burst.tier);
   }, [burst]);
 
   return (
