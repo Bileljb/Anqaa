@@ -35,6 +35,7 @@ export default defineConfig({
       url: `http://localhost:${WEB_PORT}`,
       env: {
         API_URL: `http://localhost:${API_PORT}`,
+        NEXT_DIST_DIR: '.next-e2e',
         PUBLIC_BASE_URL: `http://localhost:${WEB_PORT}`,
         TURNSTILE_SITE_KEY: '',
         UMAMI_WEBSITE_ID: '',

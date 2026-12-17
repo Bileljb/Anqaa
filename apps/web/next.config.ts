@@ -9,6 +9,8 @@ const apiUrl = process.env.API_URL ?? 'http://localhost:4000';
 const nextConfig: NextConfig = {
   transpilePackages: ['@anqa/shared', '@anqa/content'],
   poweredByHeader: false,
+  // E2E and size checks build elsewhere, so they never overwrite a running dev server's .next.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   // Optional fixed link in the share text; unset → the player's current origin (e.g. the tunnel URL).
   env: {
     NEXT_PUBLIC_BASE_URL: process.env.PUBLIC_BASE_URL ?? '',
