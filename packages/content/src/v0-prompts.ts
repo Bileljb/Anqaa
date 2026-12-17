@@ -11,10 +11,12 @@ export const V0_PROMPTS: SeedPrompt[] = [
     textAr: 'اذكر مدينة عربية',
     category: 'geography',
     difficulty: 1,
+    // Seeded priors sum to 0.90 (Cairo, Riyadh and Dubai trimmed by 0.05 in all, 2026-12-16) so
+    // ~250 Wikidata cities fit at the 0.0002 floor or above with the prompt's sum at most 1 (§8.4).
     answers: [
-      { display: 'القاهرة', prior: 0.14, aliases: ['cairo', 'مصر القاهرة'] },
-      { display: 'الرياض', prior: 0.1, aliases: ['riyadh'] },
-      { display: 'دبي', prior: 0.09, aliases: ['dubai'] },
+      { display: 'القاهرة', prior: 0.12, aliases: ['cairo', 'مصر القاهرة'] },
+      { display: 'الرياض', prior: 0.09, aliases: ['riyadh'] },
+      { display: 'دبي', prior: 0.08, aliases: ['dubai'] },
       { display: 'بيروت', prior: 0.06, aliases: ['beirut'] },
       { display: 'الإسكندرية', prior: 0.05, aliases: ['alexandria', 'اسكندريه'] },
       { display: 'تونس', prior: 0.05, aliases: ['tunis'] },

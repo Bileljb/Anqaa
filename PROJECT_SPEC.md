@@ -369,9 +369,9 @@ Before a set goes live, a script asks the drafting model for the 100 most likely
 
 Answers that do not come from the prior list get a prior from their source instead of the unseen epsilon (owner decision 2026-12-16):
 
-- **Wikidata imports** (§8.3.1): from the item's Wikipedia sitelink count, stored as `CanonicalAnswer.sitelinks`: ≥ 60 → 0.02, 30–59 → 0.008, 15–29 → 0.003, 5–14 → 0.001, < 5 → 0.0002. A famous city is not scored like a village. Rerunning a query fills in sitelinks and priors for earlier imports that have none, and never overwrites a prior set by hand.
+- **Wikidata imports** (§8.3.1): from the item's Wikipedia sitelink count, stored as `CanonicalAnswer.sitelinks`: ≥ 60 → 0.01, 30–59 → 0.008, 15–29 → 0.003, 5–14 → 0.001, < 5 → 0.0002. A famous city is not scored like a village. These priors are then scaled down per prompt so that all its priors (seed, long tail, review accepts included) sum to at most 1, never below the 0.0002 floor or above the 0.01 cap (owner request 2026-12-16; `arab-city` has ~250 imported cities). The scaling reruns after every import, prune, seed and review accept, and with `priors scale`; it overwrites a hand edit of a Wikidata prior.
 - **Review-queue accepts** (`source` `ADMIN`): 0.001 by default, editable per accept (`--prior`).
-- **Long tail** (`packages/content/src/long-tail.ts`): at least 10 hand-written uncommon answers per seeded prompt, priors 0.0003–0.005, so rare answers score as rare rather than missing. These are estimates, to be refit from real counts. Prompts whose list is already complete (`african-country`, `landlocked`) are exempt.
+- **Long tail** (`packages/content/src/long-tail.ts`): at least 10 hand-written uncommon answers per seeded prompt, priors 0.0003–0.005, so rare answers score as rare rather than missing; the 2–3 most obscure per prompt have 0.0002, below the legend threshold, so legend is reachable on day one. These are estimates, to be refit from real counts. Prompts whose list is already complete (`african-country`, `landlocked`) are exempt.
 
 ### 8.5 Rarity → tier
 After accepting an answer, score it against the counts **as they were before this answer**, then count it:

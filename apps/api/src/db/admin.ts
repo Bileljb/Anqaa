@@ -8,6 +8,7 @@ import type { ImportPlan } from '../services/wikidata';
 import type { Db } from './client';
 import { TX_OPTIONS, upsertSeedPrompt } from './prompts';
 import { seedKey, toSeedRows } from './seed-data';
+import { rescaleSitelinkPriors } from './sitelink-priors';
 
 export async function listPrompts(db: Db, status?: PromptStatus) {
   const prompts = await db.prompt.findMany({
@@ -298,6 +299,7 @@ export async function reviewAccept(
     }),
     db.rejectedAnswer.deleteMany({ where: { promptId, key } }),
   ]);
+  await rescaleSitelinkPriors(db, promptId);
   return key;
 }
 
@@ -427,6 +429,7 @@ export async function applyImport(db: Db, promptId: string, plan: ImportPlan): P
     await tx.rejectedAnswer.deleteMany({
       where: { promptId, key: { in: valid }, verdict: 'UNCERTAIN' },
     });
+    await rescaleSitelinkPriors(tx, promptId);
   }, TX_OPTIONS);
 }
 

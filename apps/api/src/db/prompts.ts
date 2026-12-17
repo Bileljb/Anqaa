@@ -1,5 +1,6 @@
 import type { Prisma } from '../../generated/prisma/client';
 import type { SeedPromptRow } from './seed-data';
+import { rescaleSitelinkPriors } from './sitelink-priors';
 
 /**
  * Upserts one prompt with its answers and aliases, matched by slug, (prompt, matchKey) and
@@ -41,6 +42,8 @@ export async function upsertSeedPrompt(
       });
     }
   }
+  // New seed priors change what is left for the prompt's Wikidata answers.
+  await rescaleSitelinkPriors(tx, promptId);
 }
 
 /** Remote databases (Neon) need more than Prisma's 5 s default for a prompt's upserts. */

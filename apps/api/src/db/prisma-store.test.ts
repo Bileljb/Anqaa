@@ -11,6 +11,7 @@ import { checkConfig, loadConfig } from '../config';
 import { loadEnvFiles } from '../env';
 import { MemoryCounters } from '../services/counters';
 import { GameError, GameService } from '../services/game';
+import { checkPriors } from '../services/priors';
 import { RejectLog } from '../services/reject-log';
 import { planImport } from '../services/wikidata';
 import {
@@ -23,9 +24,11 @@ import {
 } from './admin';
 import { createDb, type Db } from './client';
 import { assertNotMainDb } from './guard';
+import { loadPriorRows } from './priors';
 import { PrismaStore } from './prisma-store';
 import { TX_OPTIONS, upsertSeedPrompt } from './prompts';
 import { toSeedRows } from './seed-data';
+import { rescaleSitelinkPriors } from './sitelink-priors';
 
 loadEnvFiles();
 // Never the main database: the tests write (and delete) rows.
@@ -254,7 +257,28 @@ describe.skipIf(!url)('PrismaStore (TEST_DATABASE_URL)', { timeout: 60_000 }, ()
     });
     expect(rows).toEqual([
       { display: 'دير مواس', sitelinks: 3, priorShare: 0.0002 },
-      { display: 'طنجة المتوسط', sitelinks: 70, priorShare: 0.02 },
+      { display: 'طنجة المتوسط', sitelinks: 70, priorShare: 0.01 },
     ]);
+  });
+
+  it('scales a long Wikidata list so the prompt priors sum to at most 1 (§8.4)', async () => {
+    const { promptId } = await promptKeys(db, `it-${tag}-arab-city`);
+    // 100 famous cities at 0.01 each would add 1 on top of the seeded priors.
+    await db.canonicalAnswer.createMany({
+      data: Array.from({ length: 100 }, (_, i) => ({
+        promptId,
+        display: `مدينة ${i}`,
+        matchKey: `مدينه ${i}`,
+        source: 'WIKIDATA' as const,
+        sitelinks: 100,
+        priorShare: 0.01,
+      })),
+    });
+    expect(await rescaleSitelinkPriors(db, promptId)).toBeGreaterThan(0);
+    const rows = await loadPriorRows(db, ['DRAFT']);
+    const [rep] = checkPriors(rows.filter((r) => r.slug === `it-${tag}-arab-city`));
+    expect(rep!.sum).toBeLessThanOrEqual(1);
+    expect(rep!.sum).toBeGreaterThan(0.999);
+    expect(rep!.missing).toEqual([]);
   });
 });

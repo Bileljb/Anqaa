@@ -58,7 +58,7 @@ describe('planImport', () => {
         matchKey: 'قاهره',
         aliasKeys: ['cairo'],
         sitelinks: 240,
-        priorShare: 0.02,
+        priorShare: 0.01,
       },
     ]);
   });
@@ -76,7 +76,7 @@ describe('planImport', () => {
       new Map(),
       null,
     );
-    expect(plan.answers.map((a) => a.priorShare)).toEqual([0.02, 0.0002]);
+    expect(plan.answers.map((a) => a.priorShare)).toEqual([0.01, 0.0002]);
   });
 
   it('lists existing answers under the item label for the sitelink backfill', () => {
@@ -90,7 +90,7 @@ describe('planImport', () => {
       null,
     );
     // الجيزة is only a spelling of another answer here: its sitelinks are not that answer's.
-    expect(plan.sitelinks).toEqual([{ matchKey: 'قاهره', sitelinks: 240, priorShare: 0.02 }]);
+    expect(plan.sitelinks).toEqual([{ matchKey: 'قاهره', sitelinks: 240, priorShare: 0.01 }]);
   });
 
   it('joins an item to the existing answer that owns one of its spellings', () => {

@@ -69,8 +69,8 @@ describe('tierForShare(blendedShare(...))', () => {
 
 describe('priorFromSitelinks (§8.4)', () => {
   it.each([
-    [250, 0.02],
-    [60, 0.02],
+    [250, 0.01],
+    [60, 0.01],
     [59, 0.008],
     [30, 0.008],
     [29, 0.003],

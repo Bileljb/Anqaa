@@ -2,6 +2,7 @@
  * Cold-start priors without an LLM (PROJECT_SPEC §8.4; owner decision 2026-12-08). Priors are
  * hand estimates, reviewed as a CSV: export, edit, check, import. Pure: the CLI does the I/O.
  */
+import { SITELINK_PRIORS } from '@anqa/shared';
 
 export interface PriorRow {
   slug: string;
@@ -116,4 +117,36 @@ export function normalizePriors(rows: readonly PriorRow[]): PriorRow[] {
     if (r.priorShare === null || sum <= MAX_SUM) return r;
     return { ...r, priorShare: Math.round((r.priorShare / sum) * 1e6) / 1e6 };
   });
+}
+
+const SITELINK_FLOOR = Math.min(...SITELINK_PRIORS.map((b) => b.prior));
+const SITELINK_CAP = Math.max(...SITELINK_PRIORS.map((b) => b.prior));
+
+/**
+ * Sitelink priors (§8.4) scaled so the prompt's priors sum to at most 1: `fixed` is the sum of
+ * its other priors (seed, review accepts, hand-set). A long list (arab-city: 250 cities) would
+ * otherwise add up to several times 1. Priors are only ever scaled down, and stay within the
+ * sitelink bands' floor and cap; answers that reach the floor stay there and the rest share what
+ * is left. When even the floor does not fit, every answer gets the floor and `check` flags the
+ * prompt.
+ */
+export function scaleSitelinkPriors(raw: readonly number[], fixed: number): number[] {
+  const capped = raw.map((r) => Math.min(Math.max(r, SITELINK_FLOOR), SITELINK_CAP));
+  const budget = 1 - fixed;
+  if (capped.reduce((s, r) => s + r, 0) <= budget) return capped;
+  const atFloor = new Set<number>();
+  for (;;) {
+    const free = capped.flatMap((r, i) => (atFloor.has(i) ? [] : [i]));
+    const freeSum = free.reduce((s, i) => s + capped[i]!, 0);
+    const factor = freeSum > 0 ? (budget - atFloor.size * SITELINK_FLOOR) / freeSum : 0;
+    const sinking = free.filter((i) => capped[i]! * factor < SITELINK_FLOOR);
+    if (sinking.length === 0)
+      // Rounded down to 7 decimals, so rounding never pushes the sum over 1.
+      return capped.map((r, i) =>
+        atFloor.has(i)
+          ? SITELINK_FLOOR
+          : Math.max(SITELINK_FLOOR, Math.floor(r * factor * 1e7) / 1e7),
+      );
+    for (const i of sinking) atFloor.add(i);
+  }
 }

@@ -28,9 +28,10 @@ export const UNSEEN_PRIOR_SHARE = 0.00001;
 /**
  * Prior for a Wikidata-imported answer from its Wikipedia sitelink count (§8.4): a famous item
  * is a likelier answer than a village. Descending by minimum sitelinks; the last band catches 0.
+ * The first and last bands are the cap and floor of a prompt's scaled sitelink priors.
  */
 export const SITELINK_PRIORS: ReadonlyArray<{ minSitelinks: number; prior: number }> = [
-  { minSitelinks: 60, prior: 0.02 },
+  { minSitelinks: 60, prior: 0.01 },
   { minSitelinks: 30, prior: 0.008 },
   { minSitelinks: 15, prior: 0.003 },
   { minSitelinks: 5, prior: 0.001 },

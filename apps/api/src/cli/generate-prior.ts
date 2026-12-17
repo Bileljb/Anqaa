@@ -8,6 +8,8 @@ import { parseArgs } from 'node:util';
 import { PromptStatus } from '../../generated/prisma/client';
 import { createDb, type Db } from '../db/client';
 import { loadPriorRows, savePriors } from '../db/priors';
+import { TX_OPTIONS } from '../db/prompts';
+import { rescaleSitelinkPriors } from '../db/sitelink-priors';
 import { loadEnvFiles } from '../env';
 import {
   checkPriors,
@@ -24,6 +26,8 @@ const USAGE = `usage: priors <command>
   export <file.csv> [--status S]...
                                    write priors to a CSV (UTF-8) to edit by hand
   import <file.csv> [--normalize]  write the CSV's priors back; --normalize scales prompts that sum above 1
+  scale [slug]... [--status S]...  re-derive Wikidata priors from sitelinks, scaled so each prompt's
+                                   priors sum to at most 1 (overwrites hand edits of them), then check
 
   --status defaults to DRAFT, APPROVED and SCHEDULED.`;
 
@@ -57,6 +61,24 @@ async function run(db: Db, argv: string[]): Promise<void> {
   const load = () => loadPriorRows(db, statuses as PromptStatus[]);
 
   if (command === 'check' && file === undefined) {
+    if (!report(await load())) process.exitCode = 1;
+    return;
+  }
+  if (command === 'scale') {
+    // Optional slugs after the command; otherwise every prompt in --status.
+    const slugs = positionals.slice(1);
+    const prompts = await db.prompt.findMany({
+      where:
+        slugs.length > 0 ? { slug: { in: slugs } } : { status: { in: statuses as PromptStatus[] } },
+      select: { id: true, slug: true },
+      orderBy: { slug: 'asc' },
+    });
+    for (const s of slugs)
+      if (!prompts.some((p) => p.slug === s)) throw new Error(`unknown prompt ${s}`);
+    for (const p of prompts) {
+      const n = await db.$transaction((tx) => rescaleSitelinkPriors(tx, p.id), TX_OPTIONS);
+      if (n > 0) console.log(`${p.slug}: ${n} Wikidata priors rescaled`);
+    }
     if (!report(await load())) process.exitCode = 1;
     return;
   }

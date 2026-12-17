@@ -4,6 +4,7 @@ import {
   hasProblems,
   normalizePriors,
   parseCsv,
+  scaleSitelinkPriors,
   toCsv,
   type PriorRow,
 } from './priors';
@@ -59,5 +60,34 @@ describe('checkPriors / normalizePriors', () => {
     const out = normalizePriors(input);
     expect(out.map((r) => r.priorShare)).toEqual([0.5, 0.5, 0.3]);
     expect(checkPriors(out).every((r) => !hasProblems(r))).toBe(true);
+  });
+});
+
+describe('scaleSitelinkPriors (§8.4)', () => {
+  const sum = (xs: readonly number[]) => xs.reduce((s, x) => s + x, 0);
+
+  it('leaves priors that fit unchanged, but caps them at 0.01', () => {
+    expect(scaleSitelinkPriors([0.02, 0.003, 0.0002], 0.5)).toEqual([0.01, 0.003, 0.0002]);
+  });
+
+  it('scales a long list into what the other priors leave, keeping the order', () => {
+    const raw = [...Array(20).fill(0.01), ...Array(200).fill(0.001)];
+    const out = scaleSitelinkPriors(raw, 0.9);
+    expect(sum(out) + 0.9).toBeLessThanOrEqual(1);
+    expect(sum(out) + 0.9).toBeGreaterThan(0.9999);
+    expect(out[0]! / out[20]!).toBeCloseTo(10, 1);
+  });
+
+  it('holds answers at the 0.0002 floor and gives the rest what is left', () => {
+    // 0.03 + 0.09 at the floor needs 0.12; 0.1 is left, so the three top answers share 0.01.
+    const raw = [0.01, 0.01, 0.01, ...Array(450).fill(0.0002)];
+    const out = scaleSitelinkPriors(raw, 0.9);
+    expect(out.slice(3).every((p) => p === 0.0002)).toBe(true);
+    expect(out[0]).toBeCloseTo(0.01 / 3, 6);
+    expect(sum(out) + 0.9).toBeLessThanOrEqual(1 + 1e-12);
+  });
+
+  it('puts everything at the floor when even the floor does not fit', () => {
+    expect(scaleSitelinkPriors([0.01, 0.008], 0.9999)).toEqual([0.0002, 0.0002]);
   });
 });
