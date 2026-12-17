@@ -11,10 +11,10 @@ const ZONES = [
 
 const hexToRgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-for (const width of [360, 1600]) {
+for (const width of [360, 390, 1600]) {
   for (const [id, meters, name] of ZONES) {
     test(`sky zone ${id} at ${width} px`, async ({ page }, info) => {
-      await page.setViewportSize({ width, height: width === 360 ? 800 : 900 });
+      await page.setViewportSize({ width, height: width < 1000 ? 800 : 900 });
       // Reduced motion: one static frame, so the check is stable.
       await page.goto(`/sky-preview?m=${meters}&rm=1`);
       await expect(page.getByTestId('sky-preview')).toBeVisible();
