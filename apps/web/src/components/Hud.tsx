@@ -89,7 +89,20 @@ function SoundToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) =>
  * per sky zone (§9.1) with its name, ticks every 1000 m and the player's marker. Decorative:
  * the altitude is read out in the HUD text.
  */
-export function AltitudeRuler({ altitude }: { altitude: number }) {
+/** Another player's marker on the ruler (party rooms, §9.2). */
+export interface RulerMarker {
+  id: string;
+  altitude: number;
+  color: string;
+}
+
+export function AltitudeRuler({
+  altitude,
+  others = [],
+}: {
+  altitude: number;
+  others?: readonly RulerMarker[];
+}) {
   const ticks = MAX_ALTITUDE / 1000;
   const at = Math.min(1, altitude / MAX_ALTITUDE) * 100;
   const current = zoneAt(altitude).id;
@@ -126,6 +139,16 @@ export function AltitudeRuler({ altitude }: { altitude: number }) {
           key={i}
           className={`absolute start-0 h-px bg-white/40 ${i % 7 === 0 ? 'w-2' : 'w-1.5'}`}
           style={{ bottom: `${(i / ticks) * 100}%` }}
+        />
+      ))}
+      {others.map((o) => (
+        <div
+          key={o.id}
+          className="absolute -end-1 size-2.5 rounded-full border border-night transition-[bottom] duration-700 ease-out motion-reduce:transition-none"
+          style={{
+            bottom: `calc(${Math.min(1, o.altitude / MAX_ALTITUDE) * 100}% - 5px)`,
+            backgroundColor: o.color,
+          }}
         />
       ))}
       <div

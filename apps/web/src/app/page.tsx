@@ -22,6 +22,13 @@ export default function HomePage() {
 
       <HomeStatus />
 
+      <Link
+        href="/party"
+        className="w-full rounded-2xl border-2 border-dawn/60 px-6 py-3 text-lg font-bold text-dawn transition hover:bg-dawn/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-dawn"
+      >
+        {ar.party.homeCta}
+      </Link>
+
       <section className="w-full rounded-2xl bg-white/5 p-5 text-start">
         <h2 className="mb-3 text-lg font-bold">{ar.home.howTitle}</h2>
         <ul className="list-disc space-y-2 ps-5 text-ink-soft">

@@ -153,7 +153,11 @@ describe('rounds', () => {
       view = await answerAll(c, [HOST, P2, P3]);
       expect(view.status).toBe('reveal');
       expect(view.results).toHaveLength(3);
-      expect(view.roundWinners.length).toBeGreaterThan(0);
+      // A tie between everyone names no winner; otherwise the best score wins.
+      const points = view.results!.map((x) => x.points);
+      const best = Math.max(...points);
+      const top = points.filter((x) => x === best).length;
+      expect(view.roundWinners).toHaveLength(top === points.length ? 0 : top);
       seconds(PARTY_REVEAL_SECONDS);
       view = party.state(c, HOST);
     }

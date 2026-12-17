@@ -418,8 +418,9 @@ export class PartyService {
     });
     const best = Math.max(0, ...results.map((r) => r.points));
     room.results = results;
-    room.roundWinners =
-      best > 0 ? results.filter((r) => r.points === best).map((r) => r.playerId) : [];
+    const top = best > 0 ? results.filter((r) => r.points === best) : [];
+    // Everyone level is not a win for anyone.
+    room.roundWinners = top.length === results.length ? [] : top.map((r) => r.playerId);
     room.status = 'reveal';
     room.revealUntil = this.now() + ms(PARTY_REVEAL_SECONDS);
     this.changed(room);
